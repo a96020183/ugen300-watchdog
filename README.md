@@ -2,7 +2,7 @@
 
 Keep an app answering when an ASUS UGen300 (Hailo-10H) hangs, gets unplugged or runs hot.
 
-> Status: private, pre-release. Plumbing is tested with a stand-in chip. The real-device numbers below marked **pending** come from an overnight run on a UGen300 that has not happened yet.
+> Status: private, pre-release. Plumbing is tested with a stand-in chip. The real-device numbers below were measured on a UGen300 (2026-11-29 to 12-01) with the same design inside RobinSave's station (`backends/chip_process.py` there), not with this package's own code.
 
 ## The problem
 
@@ -22,7 +22,7 @@ If people are waiting on your app, for example someone is in the middle of a sen
 | **Child process** | Everything that touches the stick lives in one child process. The main process sends one call at a time. |
 | **Kill and restart** | A call with no answer inside its budget kills the child. That call goes to your CPU spare. A new child starts in the background, and calls go back to the chip when it is up. |
 | **Hedge** | If the chip has not answered within its usual slowest time, the CPU answers the same input now. The late chip answer is dropped. |
-| **Heartbeat + heat** | Between calls, the chip temperature is read every 10 s. A child that died while idle is replaced before the next call. Above `hot_c` (or when HailoRT reports throttling), the methods you mark `offload` go to the CPU until the chip cools. |
+| **Heartbeat + heat** | The chip temperature is read every 10 s (in RobinSave also during calls: the control channel answers in about 1 ms). A child that died while idle is replaced before the next call. Above `hot_c` (or when HailoRT reports throttling), the methods you mark `offload` go to the CPU until the chip cools. |
 | **Give up politely** | More than `max_restarts` failures in `restart_window_s` means the chip is left alone. The CPU keeps serving, and `health()` says so, so a person can re-plug it. |
 
 Standard library only. The chip side uses whatever pyHailoRT API your models need.
@@ -51,8 +51,11 @@ Setup: ASUS UX310UQ notebook, Windows 10, HailoRT 5.3.2, USB-C at 1.5 A. Whisper
 | `os._exit` without release, then reopen | 10/10 usable; next open +2.5 s |
 | Normal release, then reopen | 10/10 usable; release ~2.9 s |
 | 3 models, 100 rounds, one call at a time | 0 errors, 0 disconnects (Kernel-PnP 1010: 0) |
-| Recovery time after a kill / after a simulated unplug | **pending** |
-| Overnight run: disconnects, temperature curve, throttling | **pending** |
+| Child killed mid-generation (Whisper-Small + Qwen + YOLOX in the child), 5 times | 0 calls lost: the CPU spare answered in 1.7–2.5 s; back on the chip in 72 s (reloading three models) |
+| Child killed mid-call (speech + camera only, no LLM), 3 times | 0 calls lost (CPU answered in 1.5–1.9 s); back on the chip in 6.9–7.2 s |
+| Stick physically pulled and plugged back, 5 times | 0 calls lost; back on the chip 9–50 s after Windows saw the stick again (the long ones were back-off; the station now looks for the stick every 2 s) |
+| Overnight, 12.7 h, 2,961 rounds (speech + camera on the chip) | 0 disconnects, 0 errors, 0 restarts; chip max 41.4 °C, mean 37.4 °C (4,416 readings) |
+| Throttling state | not readable on firmware 5.3.2 (`HAILO_UNSUPPORTED_FW_VERSION`), so heat is judged by temperature only |
 
 ## Tests
 
@@ -65,3 +68,10 @@ These use a stand-in chip, so no UGen300 is needed. They cover a hang, a crash, 
 ## License
 
 To be decided before release.
+
+## Lessons from the real device
+
+- Do not fake an unplug with `pnputil /disable-device` while HailoRT holds the stick: Windows queues the disable for the next boot and the stick keeps working, then comes back disabled after the next replug or reboot.
+- Keep the physical device object alive when you read the temperature: `vdevice.get_physical_devices()[0].control` on one line releases the device and every later read fails.
+- Kernel-PnP event 1010 did not appear on a real unplug, so the app's own errors (`HAILO_LIBUSB_FAILURE`, `HAILO_OUT_OF_PHYSICAL_DEVICES`) are the signal to watch.
+- Swapping one LLM HEF for another inside the same process broke the device (`HAILO_TIMEOUT`, then `HAILO_INVALID_OPERATION`). Start a new child to change models.
