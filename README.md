@@ -43,6 +43,8 @@ Python 3.9 or newer, no other packages. pyHailoRT (`hailo_platform`) comes from 
 | Linux x86-64 and arm64 | yes, in CI | not yet |
 | Raspberry Pi 5 + AI HAT+ 2 (Hailo-10H, PCIe) | not yet | not yet, reports welcome |
 
+To check your own device, clone the repo and run `python tools/real_device_check.py --hef your_model.hef`. It makes 200 calls, kills the child 5 times and writes a JSON report. Reports in an issue are welcome, failures too.
+
 ### Raspberry Pi AI HAT+ 2: what to expect
 
 Killing the child frees your app. It does not repair the chip. Hailo-10H users on the Pi have reported states that outlive the process, such as [the connection closing after about 5,000 frames](https://community.hailo.ai/t/hailo-10h-communication-closed-after-5000-frames-of-continuous-inference-ai-hat-2-pi-5/19012) and [throughput dropping until a host reboot](https://community.hailo.ai/t/hailo-10h-throughput-degrades-irreversibly-within-minutes-of-continuous-use-125-41-fps-only-host-reboot-recovers/19218). For the first kind, this package is meant to keep your app answering from the CPU and tell you a reboot is needed. It does not detect a slow drop in throughput; `hedge_s` only covers single calls that run late.
