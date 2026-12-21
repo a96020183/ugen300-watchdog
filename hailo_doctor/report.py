@@ -29,6 +29,8 @@ def redact(text, names=None):
     text = re.sub(r'(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.-])', '<ip>', text)
     text = re.sub(r'((?:serial(?: number)?|soc[ _]id|unit level tracking id|part number)\s*[:=]\s*)\S+', r'\1<removed>', text, flags=re.I)
     text = re.sub(r'(USB\\VID_\w+&PID_\w+\\)[^\s|]+', r'\1<removed>', text)
+    text = re.sub(r'(\w://)[^/\s@"\']+@', r'\1<login>@', text)         # rtsp://user:password@camera
+    text = re.sub(r'(?i)((?:password|passwd|token|api[_-]?key|secret)["\']?\s*[=:]\s*["\']?|--?(?:password|passwd|token|api[_-]?key|secret)\s+)[^\s"\'&]+', r'\1<removed>', text)
     return re.sub(r'\b(?:hf_|sk-|ghp_|github_pat_)[\w-]{10,}', '<token>', text)
 
 
@@ -46,13 +48,22 @@ def _steps(steps):
     return out
 
 
-def as_text(d, healthy=False):
+def markdown(text, version):
+    """Collected text as a post for a forum or an issue."""
+    return ('**What I wanted to do:**\n\n**What happened instead:**\n\n**What changed before it stopped working:**\n\n'
+            f'<!-- Please read the block below before you post it. -->\n````text\n{text}\n\ncollected with hailo-doctor {version}\n````\n')
+
+
+def as_text(d, healthy=False, failed=False):
     f, out = d.facts, []
     known = [('chip', f.chip), ('driver', f.driver), ('HailoRT', f.library), ('firmware', f.firmware), ('kernel', f.kernel)]
     line = ', '.join(f'{k} {v}' for k, v in known if v)
     if line:
         out += ['Found: ' + line, '']
-    if healthy:
+    if healthy and failed:
+        out += ['The installation is fine: the chip answers, and its driver, library and firmware fit together.',
+                'So look at the program, the model file or the input first. The output of your command is in the report.', '']
+    elif healthy:
         out += ['No problem found: the chip answers, and its driver, library and firmware fit together.', '']
     if d.best:
         for i, x in enumerate(d.findings[:3]):

@@ -153,7 +153,7 @@ def _system(t, f):
 def parse(text):
     f = Facts(text=clean(text))
     t = f.text
-    _chip(t, f)
+    _chip(re.sub(r'^== model file .*?(?=^== |\Z)', '', t, flags=re.M | re.S), f)       # a model file says what it was built for, not what is plugged in
     _versions(t, f)
     _system(t, f)
     codes = {}

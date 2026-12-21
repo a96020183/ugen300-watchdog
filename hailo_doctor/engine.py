@@ -51,7 +51,7 @@ def diagnose(text):
     if 'nothing-found' in found:
         found = {'nothing-found': found['nothing-found']}      # everything else follows from this
     ranked = sorted(found.values(), key=lambda x: (x.kind == 'harmless', -x.score))
-    compiler = bool(f.has(_COMPILER))
+    compiler = bool(f.has(_COMPILER)) and not f.has(r'^== system$')      # a path like hailo_model_zoo/x.hef in a live check is not a question about compiling
     if compiler:
         # A post about compiling a model often quotes versions in passing. Only believe explicit messages there.
         ranked = [x for x in ranked if x.score >= 84]

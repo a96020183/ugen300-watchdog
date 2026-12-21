@@ -1,4 +1,6 @@
 """Rules for the text that collect.py writes. They only look at its own headings and sentences."""
+import re
+
 from .base import DEVZONE, Finding, change, look, note, reinstall, rule
 
 
@@ -39,4 +41,17 @@ def chip_hangs(f):
         return Finding('chip-hangs', 88, 'The chip does not answer at all, not even to the question what it is', 'The call was stopped after 15 seconds. A restart of your program cannot help: the chip itself has to start again.',
                        [change('sudo poweroff   # UGen300: unplug the stick instead'), note('Take the power away for 30 seconds, then start and run hailo-doctor again.'), look('sudo dmesg | grep -i hailo | tail -30'),
                         note('It comes back regularly? The package ugen300_watchdog in this repository keeps your app answering meanwhile.')], f.lines('no answer within'), ['https://community.hailo.ai/t/19012'])
+    return None
+
+
+@rule
+def model_for_another_chip(f):
+    """hailortcli parse-hef: "HEF Compatible for: HAILO10H" (5.x), "Architecture HEF was compiled for: HAILO8L" (4.x)."""
+    chip = re.search(r'Device Architecture:\s*(HAILO\w+)', f.text)
+    for name, body in re.findall(r'^== model file ([^\n]+)\n(.*?)(?=^== |\Z)', f.text, re.M | re.S) if _live(f) and chip else ():
+        m = re.search(r'(?:HEF Compatible for|Architecture HEF was compiled for):\s*([^\n]+)', body)
+        made_for = set(re.findall(r'HAILO\w+', m.group(1))) if m else set()
+        if made_for and chip.group(1) not in made_for and not (chip.group(1) == 'HAILO8' and 'HAILO8L' in made_for):       # an 8L model also runs on a Hailo-8
+            return Finding('hef-wrong-chip', 97, f'{name} was built for {", ".join(sorted(made_for))}, but this chip is a {chip.group(1)}', 'A HEF file only runs on the chip type it was compiled for.',
+                           [note('Download the same model for your chip from https://github.com/hailo-ai/hailo_model_zoo (v2.x for Hailo-8/8L, v5.x for Hailo-10H), or compile it again for your chip.')], [chip.group(0), m.group(0)])
     return None

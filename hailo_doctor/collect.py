@@ -79,17 +79,49 @@ def _packages():
     return _grep(run(['dpkg', '-l']), 'hailo') if shutil.which('dpkg') else _grep(run(['rpm', '-qa']), 'hailo')
 
 
+def _pcie_link():
+    """Speed and width of the link, for example "5.0 GT/s PCIe x1 (card: 8.0 GT/s PCIe x4)"."""
+    base, out = '/sys/bus/pci/devices', []
+    for n in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+        if _read(f'{base}/{n}/vendor') == '0x1e60':
+            v = [_read(f'{base}/{n}/{k}') or '?' for k in ('current_link_speed', 'current_link_width', 'max_link_speed', 'max_link_width')]
+            out.append(f'{n}: {v[0]} x{v[1]} (card: {v[2]} x{v[3]})')
+    return '\n'.join(out)
+
+
+def _pi_config():
+    text = _read('/boot/firmware/config.txt') or _read('/boot/config.txt')
+    return text and '\n'.join(x for x in text.split('\n') if re.search(r'pcie|hailo', x, re.I) and not x.lstrip().startswith('#'))
+
+
+def _throttled():
+    x = run(['vcgencmd', 'get_throttled'])
+    return x and x + ('   (no undervoltage since the start)' if x.endswith('=0x0') else '   (not 0x0: undervoltage or heat since the start)' if '=0x' in x else '')
+
+
+def _tappas():
+    for n in ('hailo-tappas-core', 'hailo_tappas'):
+        x = run(['pkg-config', '--modversion', n])
+        if x and re.match(r'\d', x):
+            return f'{n} {x}'
+    return None
+
+
 def _linux():
     os_name = re.search(r'PRETTY_NAME="?([^"\n]+)', _read('/etc/os-release') or '')
     model = (_read('/proc/device-tree/model') or '').strip('\x00')
     return [
-        ('system', lambda: '\n'.join(x for x in (os_name and os_name.group(1), model, f'Linux kernel {platform.release()} {platform.machine()}', 'python ' + platform.python_version()) if x)),
+        ('system', lambda: '\n'.join(x for x in (os_name and os_name.group(1), model, f'Linux kernel {platform.release()} {platform.machine()}', 'python ' + platform.python_version(), os.path.exists('/.dockerenv') and 'inside a container') if x)),
         ('lspci -nn', lambda: run(['lspci', '-nn'])),
         ('lsusb', lambda: _grep(run(['lsusb']), 'hailo|0b05:1d6f')),
+        ('PCIe link', _pcie_link),
+        ('config.txt', _pi_config),
+        ('vcgencmd get_throttled', _throttled),
         ('loaded driver', _loaded),
         ('driver files for this kernel', _module_files),
         ('dkms status', lambda: _grep(run(['dkms', 'status']), 'hailo')),
         ('packages', _packages),
+        ('TAPPAS', _tappas),
         ('/lib/firmware/hailo', _firmware_files),
         ('kernel log', _kernel_log),
         ('hailort.service', lambda: run(['systemctl', 'is-active', 'hailort.service'])),
@@ -105,20 +137,20 @@ def _windows():
     ]
 
 
-def sections():
+def sections(python=None):
     """[(title, output)], collected in parallel. A check that has nothing to say is left out."""
     jobs = _windows() if os.name == 'nt' else _linux() if sys.platform.startswith('linux') else [('system', lambda: f'{platform.system()} {platform.machine()}: HailoRT only exists for Linux and Windows')]
     jobs += [('hailortcli --version', lambda: run(['hailortcli', '--version']) or 'hailortcli is not installed'),
              ('hailortcli scan', lambda: run(['hailortcli', 'scan'])),
-             ('python binding', lambda: _binding())]
+             ('python binding', lambda: _binding(python))]
     with ThreadPoolExecutor(6) as pool:
         out = list(zip([t for t, _ in jobs], pool.map(lambda j: _safe(j[1]), jobs)))
     out.append(('hailortcli fw-control identify', _safe(lambda: run(['hailortcli', 'fw-control', 'identify']))))    # after scan: one user of the chip at a time
     return [(t, x) for t, x in out if x]
 
 
-def _binding():
-    py = sys.executable or 'python3'
+def _binding(python=None):
+    py = python or sys.executable or 'python3'       # the Python of the user's own command, when there is one
     out = run([py, '-c', _IMPORT]) or ''
     return out.split('\n')[-1]
 

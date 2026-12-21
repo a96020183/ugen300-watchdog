@@ -2,43 +2,45 @@
 
 Keep an app answering when an ASUS UGen300 (Hailo-10H) hangs, gets unplugged or runs hot.
 
-> Status: alpha (0.2.0). Plumbing is tested with a stand-in chip. The real-device numbers below were measured on a UGen300 (2026-11-29 to 12-01) with the same design inside [RobinSave](https://github.com/a96020183/RobinSave)'s station ([`backends/chip_process.py`](https://github.com/a96020183/RobinSave/blob/main/backends/chip_process.py) there), not with this package's own code.
+> Status: alpha (0.3.0). Plumbing is tested with a stand-in chip. The real-device numbers below were measured on a UGen300 (2026-11-29 to 12-01) with the same design inside [RobinSave](https://github.com/a96020183/RobinSave)'s station ([`backends/chip_process.py`](https://github.com/a96020183/RobinSave/blob/main/backends/chip_process.py) there), not with this package's own code.
 
 This repository has two tools:
 
-- **`hailo-doctor`** finds out why a Hailo-8, Hailo-10H or UGen300 is not detected, does not install, or stops with an error.
+- **`hailo-doctor`** checks a Hailo-8, Hailo-10H or UGen300 with one command and writes a report that you can post when you ask for help.
 - **`ugen300_watchdog`** keeps your app answering from the CPU while the chip hangs.
 
 This started with a real failure. We were building RobinSave for an ASUS UGen300 competition in 2026, and the stick sometimes hung in the middle of a sentence. We built the watchdog first, then the checks we wished we had. This is an unofficial community project, not affiliated with ASUS or Hailo.
 
 ## hailo-doctor
 
+People who ask for help with a Hailo chip are often asked for the same things first: the exact command, the whole error, the model file, the versions. This collects them in one go.
+
 ```
 pip install git+https://github.com/a96020183/ugen300-watchdog
-hailo-doctor                     # check this computer
-hailo-doctor --text error.txt    # explain output that somebody pasted (- reads standard input)
-hailo-doctor --report            # also print a report for a forum post, without names, addresses and serial numbers
-hailo-doctor --json              # for scripts and AI assistants
+
+hailo-doctor                                  # check the device, driver, versions and firmware
+hailo-doctor --run python app.py --hef m.hef  # run your command, then write hailo-report.md
+hailo-doctor --report report.md               # the report without running anything
+hailo-doctor --text error.txt                 # explain output that somebody pasted
 ```
 
-```
-$ echo "Driver version (4.18.0) is different from library version (4.19.0)" | hailo-doctor --text -
-Found: driver 4.18.0, HailoRT 4.19.0
+`--run` shows your program as usual. When it ends, or when you press Ctrl+C, the report holds:
 
-Most likely cause: The PCIe driver (4.18.0) and the HailoRT library (4.19.0) are different versions
-  HailoRT refuses to talk to a driver of another version.
-  ...
-```
+- the command, how it ended, and its output (the first 60 and last 200 lines)
+- the new lines in HailoRT's own log file
+- which chip the `.hef` file was built for
+- the system, the driver and library versions, the firmware, the PCIe link and the kernel log
 
-- It only reads. Commands that would change your system are printed and marked, never run.
-- Causes link to the forum thread, issue or source file they come from.
-- When the text does not say enough, it answers "I do not know the cause" and lists the commands whose output would help.
-- It covers installing and running on Linux and Windows. It does not cover compiling models.
-- Standard library only, nothing is sent anywhere.
+What to know:
 
-For Claude Code, Codex and similar assistants there is a skill in [`skills/hailo-doctor`](skills/hailo-doctor/SKILL.md).
+- The checks only read. Commands that would change your system are printed and marked, never run. With `--run`, your own command does whatever it always does.
+- Names, addresses, serial numbers and passwords are removed from the report as far as they are recognised. Read it before you post it. Nothing is sent anywhere.
+- It names a cause when a message or a version number points to one, with a link to where that was seen. Otherwise it says that it does not know. It can be wrong: please open an issue with the report.
+- It does not cover compiling models.
+- Standard library only, Python 3.9 or newer.
+- Tested on Windows and Linux without a chip. A check on real hardware is still open.
 
-A wrong or missing diagnosis is a bug: please open an issue with the output of `hailo-doctor --report`.
+`--json` is for scripts. For Claude Code, Codex and similar assistants there is a skill in [`skills/hailo-doctor`](skills/hailo-doctor/SKILL.md).
 
 # The watchdog
 

@@ -3,12 +3,14 @@ import contextlib
 import io
 import json
 import os
+import signal
+import subprocess
 import sys
 import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-from hailo_doctor import __main__ as cli, collect, diagnose, report  # noqa: E402
+from hailo_doctor import __main__ as cli, collect, diagnose, report, runner  # noqa: E402
 from hailo_doctor.base import RULES  # noqa: E402
 from hailo_doctor.facts import parse  # noqa: E402
 
@@ -169,6 +171,75 @@ class Report(unittest.TestCase):
         self.assertIn('Source: https://', out)
 
 
+class Run(unittest.TestCase):
+    def go(self, code, *more):
+        with contextlib.redirect_stdout(io.StringIO()) as live:
+            parts, failed = runner.run_command([sys.executable, '-c', code, *more])
+        return dict(parts), failed, live.getvalue()
+
+    def test_command_output_and_exit_code_are_kept(self):
+        d, failed, live = self.go('import sys; print("one"); print("HAILO_TIMEOUT(4)", file=sys.stderr); sys.exit(3)', '--hef', 'gone.hef')
+        self.assertTrue(failed)
+        self.assertIn('exit code 3', d['result'])
+        self.assertEqual(d['output'], 'one\nHAILO_TIMEOUT(4)')
+        self.assertIn('HAILO_TIMEOUT', live)
+        self.assertIn('--hef gone.hef', d['command'])
+        self.assertIn('does not exist', d['model file gone.hef'])
+
+    def test_long_output_keeps_the_start_and_the_end(self):
+        d, failed, _ = self.go('print("first"); [print("x", i) for i in range(5000)]; print("last")')
+        self.assertFalse(failed)
+        self.assertTrue(d['output'].startswith('first') and d['output'].endswith('last'))
+        self.assertIn('lines left out', d['output'])
+        self.assertLess(len(d['output'].split('\n')), 270)
+
+    def test_only_new_log_lines_are_taken(self):
+        with tempfile.TemporaryDirectory() as t:
+            log, old = os.path.join(t, 'hailort.log'), os.environ.get('HAILORT_LOGGER_PATH')
+            with open(log, 'w') as f:
+                f.write('old line\n')
+            os.environ['HAILORT_LOGGER_PATH'] = t
+            try:
+                d, _, _ = self.go(f'open({log!r}, "a").write("new line\\n")')
+            finally:
+                os.environ.pop('HAILORT_LOGGER_PATH') if old is None else os.environ.update(HAILORT_LOGGER_PATH=old)
+        self.assertEqual(d['new lines in hailort.log'], 'new line')
+
+    def test_unknown_program(self):
+        parts, failed = runner.run_command(['no-such-program-xyz'])
+        self.assertTrue(failed and 'not found' in parts[-1][1])
+
+    def test_model_file_does_not_decide_the_chip(self):
+        text = '== command\nx\n\n== model file a.hef\nArchitecture HEF was compiled for: HAILO8L\n\n' + PI_OK
+        self.assertEqual(parse(text).chip, 'hailo8')
+
+    def test_model_file_for_another_chip(self):
+        for line, wrong in (('HEF Compatible for: HAILO10H', True), ('Architecture HEF was compiled for: HAILO8L', False), ('HEF Compatible for: HAILO8, HAILO8L', False)):
+            d = diagnose('== model file a.hef\n' + line + '\n\n' + PI_OK)
+            self.assertEqual(bool(d.best) and d.best.id == 'hef-wrong-chip', wrong, line)
+
+    @unittest.skipIf(os.name == 'nt', 'needs process groups')
+    def test_ctrl_c_ends_the_command_but_not_the_report(self):
+        with tempfile.TemporaryDirectory() as t:
+            env = dict(os.environ, PYTHONPATH=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+            p = subprocess.Popen([sys.executable, '-m', 'hailo_doctor', '--run', sys.executable, '-c', 'import time; print("frame 1"); time.sleep(60)'], cwd=t, env=env, stdout=subprocess.PIPE, start_new_session=True)
+            while b'frame 1' not in p.stdout.readline():
+                pass
+            os.killpg(p.pid, signal.SIGINT)
+            p.communicate(timeout=50)
+            with open(os.path.join(t, 'hailo-report.md'), encoding='utf-8') as f:
+                post = f.read()
+        self.assertEqual(p.returncode, 0)
+        self.assertIn('stopped with Ctrl+C', post)
+        self.assertIn('frame 1', post)
+
+    def test_healthy_device_but_failed_program(self):
+        text = '== command\npython app.py\n\n== result\nexit code 1 after 2.0 s\n\n== output\nKeyError: 3\n\n' + PI_OK
+        d = diagnose(text)
+        self.assertTrue(cli._healthy(d))
+        self.assertIn('look at the program', report.as_text(d, True, True))
+
+
 class CommandLine(unittest.TestCase):
     def run_cli(self, *args):
         out = io.StringIO()
@@ -184,6 +255,18 @@ class CommandLine(unittest.TestCase):
                     f.write(CASES[0][1])
                 out = json.loads(self.run_cli('--text', p, '--json'))
             self.assertEqual((out['verdict'], out['findings'][0]['id']), ('diagnosis', 'driver-library-mismatch'))
+
+    def test_run_writes_a_report_file(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, 'r.md')
+            out = self.run_cli('--report', p, '--run', sys.executable, '-c', 'print("rtsp://me:pw123@cam/1 --token abc")')
+            with open(p, encoding='utf-8') as f:
+                post = f.read()
+        self.assertIn('has ended', out)
+        self.assertIn('== output', post)
+        self.assertIn('What I wanted to do', post)
+        self.assertNotIn('pw123', post)
+        self.assertNotIn('--token abc', post)
 
     def test_missing_file_is_a_usage_error(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as e:
