@@ -40,10 +40,14 @@ def secure_boot(f):
 @rule
 def firmware_file_missing(f):
     if f.has(r'Failed to write file hailo/hailo8_fw\.bin|Firmware file not found|Mandatory fw file \S* not detected|Failed writing \w+ (?:FIRST_STAGE )?firmware files?\. err -2\b|failed to (?:write|load)[^\n]{0,30}hailo8_fw(?:\.[\d.]+)?\.bin'):
-        return Finding('firmware-file-missing', 93, 'The driver cannot find the firmware file in /lib/firmware/hailo',
-                       'The chip has no firmware of its own: the driver sends it at every start. The file is missing, or the link points to a file that is gone.',
-                       [look('ls -lL /lib/firmware/hailo/'), note('hailo8_fw.bin must be a real file, or a link to an existing hailo8_fw.<version>.bin of the driver version.')] + reinstall(f),
-                       f.lines(r'hailo8_fw\.bin|Firmware file not found|Mandatory fw|err -2'), forum(18116, 15783, 13261))
+        return Finding('firmware-file-missing', 93, 'The driver could not read the firmware file at the moment it loaded',
+                       'The chip has no firmware of its own: the driver sends it at every start. Either the file in /lib/firmware/hailo is missing or a dead link, '
+                       'or the file is fine and the driver loaded too early in the boot, before the disk with the file was ready.',
+                       [look('ls -lL /lib/firmware/hailo/'),
+                        change('sudo modprobe -r hailo_pci && sudo modprobe hailo_pci && ls /dev/hailo*'),
+                        note('/dev/hailo0 appears now? Then the file is fine and only the first load came too early. Shut down, take the power away for a few minutes and start again.'),
+                        note('File missing? hailo8_fw.bin must be a real file, or a link to an existing hailo8_fw.<version>.bin of the driver version. Install the firmware package again.')] + reinstall(f),
+                       f.lines(r'hailo8_fw\.bin|Firmware file not found|Mandatory fw|err -2'), forum(13051, 18116, 15783, 13261))
     return None
 
 
