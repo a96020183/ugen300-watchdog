@@ -52,7 +52,7 @@ def archive_filter(f):
 @rule
 def install_guide(f):
     """Questions of the form "how do I install this on ...", with no error to diagnose."""
-    if f.status or f.has(r'\berror\b|fail|not work|Traceback') or f.has(r'secure ?boot') or not f.has(r"how (?:can|could|do|should|to)[^.\n?]{0,20}install|couldn't find any information|install[^.\n]{0,60}\bubuntu\b[^.\n]{0,20}\?|could not install the driver"):
+    if f.status or f.has(r'\berror\b|fail|not work|Traceback') or f.has(r'secure ?boot') or not f.has(r"how (?:can|could|do|should|to)[^.\n?]{0,20}install|couldn't find any information|install[^.\n]{0,60}\bubuntu\b[^.\n]{0,20}\?|could not install the driver|guide[^.\n?]{0,30}install"):
         return None
     if not f.has(r'ubuntu|debian|jetson|rk3588|rockchip|orange ?pi|radxa|arm64|hat\b|driver|hailort'):
         return None
@@ -95,7 +95,7 @@ def compiler_host(f):
 
 @rule
 def zoo_branch(f):
-    if f.has(r'hailomz|hailo_model_zoo') and f.family == '8' and f.has(r"SdkFineTune|remove hailo8l|(?:KeyError|FileNotFound|No such file)[^\n]{0,80}hailo8|cannot import name '?\w*' from 'hailo_sdk_client|model ?zoo[^\n]{0,20}v?5\.\d"):
+    if f.has(r'hailomz|hailo_model_zoo') and f.family == '8' and f.has(r"SdkFineTune|remove hailo8l|(?:KeyError|FileNotFound|No such file)[^\n]{0,80}hailo8|cannot import name '?\w*' from 'hailo_sdk_client|model ?zoo[^\n]{0,20}v?5\.\d|invalid choice: '?hailo8l?\b"):
         return Finding('zoo-branch', 87, 'The main branch of the Hailo Model Zoo is for Hailo-10H and Hailo-15, not for Hailo-8/8L', 'Version 5.x dropped the Hailo-8 files. Hailo-8 and 8L stay on 2.x.',
                        [note(f'Use a v2.x tag of {ZOO} with the matching Dataflow Compiler: 2.17 with 3.33, 2.16 with 3.32.')], f.lines('hailomz|SdkFineTune|zoo'), forum(18108))
     return None
@@ -168,7 +168,7 @@ def camera_source(f):
     if f.has(r'Could not find a camera named'):
         return Finding('camera-name', 90, 'libcamerasrc wants the full camera id, not the sensor name', 'The id looks like /base/axi/pcie@120000/rp1/i2c@88000/imx708@1a.',
                        [look('rpicam-hello --list-cameras'), note('Copy the full path into camera-name, or leave camera-name out if there is only one camera.')], f.lines('camera named'), forum(11633))
-    if f.has(r'gstv4l2src[^\n]*|v4l2src') and f.has(r'Failed to allocate required memory|Buffer pool activation failed'):
+    if f.has(r'^(?!.*WARN).*Failed to allocate required memory') and f.has('v4l2src'):
         return Finding('wrong-video-device', 74, 'The pipeline opens a video device that cannot deliver this picture', 'On a Raspberry Pi 5 a ribbon-cable camera is not usable as /dev/video0; it needs libcamera. A USB camera often has another number, or does not offer the size that the script asks for.',
                        [look('v4l2-ctl --list-devices; rpicam-hello --list-cameras'), look('v4l2-ctl -d /dev/video<N> --list-formats-ext'), note('Ribbon-cable camera: start the example with --input rpi. USB camera: --input /dev/video<N>, and a size from the list.')], f.lines('allocate|pool activation|v4l2src'), forum(2654))
     return None
@@ -217,7 +217,7 @@ def vendor_versions(f):
 
 @rule
 def monitor_service(f):
-    if f.has(r'multi.?process.?service') and f.has(r'hrtt|hmon|monitor|utili[sz]ation|profil') and f.has(r'not (?:open|created|available|work)|never|won.t|empty|missing'):
+    if f.has(r'multi.?process.?service|hailo service') and f.has(r'hrtt|hmon|monitor|utili[sz]ation|profil') and f.has(r'not (?:open|created|available|work)|never|won.t|empty|missing'):
         return Finding('monitor-with-service', 74, 'Monitoring files come from the HailoRT service, not from your program', 'With the multi-process service, the service runs the scheduler. The variables HAILO_MONITOR and HAILO_TRACE only count where the service starts.',
                        [look('systemctl cat hailort.service; cat /etc/default/hailort_service'), change('put HAILO_MONITOR=1 into /etc/default/hailort_service, then: sudo systemctl daemon-reload && sudo systemctl restart hailort.service')], f.lines('hrtt|monitor|multi.?process'), forum(19086))
     return None

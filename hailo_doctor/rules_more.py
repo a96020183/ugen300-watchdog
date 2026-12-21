@@ -78,7 +78,7 @@ def hailonet_is_hailort(f):
 @rule
 def postprocess_so(f):
     if f.has(r'lib(?:yolo|\w+_post|\w+postprocess)\w*\.so\W{0,3}[^\n]{0,30}(?:not found|cannot open|No such file)|(?:not found|cannot open|No such file)[^\n]{0,60}lib(?:yolo|\w+_post)\w*\.so'):
-        return Finding('examples-too-old', 78, 'The post-processing library of the example was not built or installed', 'TAPPAS and hailo-apps compile these .so files during their own installation. Names and folders changed between versions.',
+        return Finding('examples-too-old', 89, 'The post-processing library of the example was not built or installed', 'TAPPAS and hailo-apps compile these .so files during their own installation. Names and folders changed between versions.',
                        [look("find / -name 'libyolo_hailortpp*' 2>/dev/null"), note(f'Use the newest {APPS} and run sudo ./install.sh, which downloads the models and builds the libraries.'), change('hailo-compile-postprocess   # inside its environment: repeats only this part')], f.lines(r'\.so'), forum(8181))
     return None
 
@@ -196,7 +196,7 @@ def script_shell(f):
 @rule
 def other_module(f):
     m = f.has(r"No module named '?([\w.]+)'?")
-    if m and not m.group(1).lower().startswith(('hailo', 'degirum', 'libcamera', 'picamera', 'gi')) and f.has(r'hailo') and not f.has(r'hailomz|hailo_sdk|\bdfc\b|dataflow'):
+    if m and not m.group(1).lower().startswith(('hailo', 'pyhailo', 'degirum', 'libcamera', 'picamera', 'gi')) and f.has(r'hailo') and not f.has(r'hailomz|hailo_sdk|\bdfc\b|dataflow'):
         return Finding('python-requirements', 84, f'The Python package {m.group(1)} that this example needs is not installed here', 'This is not a Hailo part. Each example lists its packages in requirements.txt.',
                        [look('which python; pip --version   # both must be in the same environment'), change('pip install -r requirements.txt   # in the folder of the example, with its environment active')], f.lines('No module named'), forum(5221, 5235))
     return None
@@ -250,4 +250,47 @@ def frigate_plain(f):
     if 'frigate' in f.systems and f.has(r'HAILO_INTERNAL_FAILURE|hailo8l\s+ERROR|detectors\.plugins\.hailo'):
         return Finding('driver-library-mismatch', 72, 'The Hailo driver on the host does not have the version that this Frigate release contains', 'Frigate brings its own HailoRT. Each release fits exactly one driver version.',
                        [look('docker exec frigate hailortcli --version; modinfo -F version hailo_pci'), note('Install the host driver in the version of the container, or change to the Frigate release that contains yours.')], f.lines('plugins.hailo|INTERNAL_FAILURE'), forum(13629, 7454))
+    return None
+
+
+# ---- fourth practice round -------------------------------------------------------------------------------------------
+
+@rule
+def ubsan(f):
+    if f.has(r'UBSAN[^\n]*array-index-out-of-bounds') and f.has('hailo'):
+        return Finding('driver-ubsan', 82, 'A kernel check warns about how the driver declares an array', 'Newer kernels (Ubuntu 24.04 and others) print this once when the driver starts. It is a warning about the source code. The chip normally still works.',
+                       [look('hailortcli fw-control identify   # an answer means the chip works'), note('Newer driver versions are written for these kernels: update driver, library and wheel together.')], f.lines('UBSAN'), forum(2009), 'known')
+    return None
+
+
+@rule
+def invented_api(f):
+    m = f.has(r"'(VDevice|HEF|InferModel|ConfiguredInferModel|Device)' object has no attribute '(\w+)'|cannot import name '(\w+)' from 'hailo_platform")
+    if m:
+        name = m.group(2) or m.group(3)
+        return Finding('unknown-api', 86, f'The HailoRT Python package has no "{name}"', 'The code was written for another version, or by an AI assistant that made up the name.',
+                       [look('python3 -c "import hailo_platform; print(hailo_platform.__version__, dir(hailo_platform))"'), note(f'Start from an example that belongs to your version: {APPS} (folder hailo_apps/python/standalone_apps).')],
+                       f.lines('no attribute|cannot import'), forum(14458))
+    return None
+
+
+@rule
+def hat_is_26_tops(f):
+    if f.has(r'Device Architecture: ?HAILO8\b') and f.has(r'(?:8l|13 ?tops)[^\n]{0,80}(?:not detected|default|wrong|instead)|instead of (?:the )?hailo-?8l'):
+        return Finding('chip-name', 78, 'The chip is a Hailo-8 (26 TOPS), not a Hailo-8L', 'The chip reports its own type. The AI HAT+ is sold in both versions.', [note('Use model files for hailo8. Files for hailo8l also run on it, only slower.')], f.lines('Architecture'), forum(6848), 'limit')
+    return None
+
+
+@rule
+def monitor_env(f):
+    if f.has(r'(?:hailo[ _-]?monitor|hailortcli monitor)\b[^.\n]{0,60}(?:not work|fail|nothing|no output|empty|does ?n.t)') and not f.has(r'multi.?process.?service|hailo service'):
+        return Finding('monitor-env', 80, 'The monitor only shows programs that were started with HAILO_MONITOR=1', 'The program that runs the model writes the numbers, not the monitor itself. The program must also use the scheduler (VDevice).',
+                       [change('export HAILO_MONITOR=1   # in the terminal of your program, before you start it'), look('hailortcli monitor   # in a second terminal, same user and same container')], f.lines('monitor'), forum(7036, 121))
+    return None
+
+
+@rule
+def batch_queue(f):
+    if f.has(r'bigger than internal_queue_size'):
+        return Finding('batch-too-big', 88, 'The batch size is larger than the queues that were reserved when the model was first loaded', 'The first configuration decides how much memory is reserved.', [note('Use a smaller batch, or create all models with their largest batch size at the start.')], f.lines('internal_queue_size'), forum(6788))
     return None

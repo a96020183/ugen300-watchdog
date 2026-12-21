@@ -5,7 +5,7 @@ from .facts import ver
 
 @rule
 def driver_build(f):
-    if not f.has(r'Failed to install PCIe driver to the DKMS tree|del_timer_sync|implicit declaration of function|DKMS(?!\.conf)[^\n]{0,60}(?:fail|error)|hailort-pcie-driver[^\n]{0,120}(?:exit status|post-installation)|kernel headers?[^\n]{0,60}(?:not found|cannot be found|missing)|(?:build|compil)\w*[^\n]{0,30}(?:pcie )?driver[^\n]{0,40}(?:fail|error)'):
+    if not f.has(r'Failed to install PCIe driver to the DKMS tree|del_timer_sync|implicit declaration of function|DKMS(?!\.conf)[^\n]{0,60}(?:fail|error)|hailort-pcie-driver[^\n]{0,120}(?:exit status|post-installation)|kernel headers?[^\n]{0,60}(?:not found|cannot be found|missing)|(?:build|compil)\w*[^\n]{0,30}(?:pcie )?driver[^\n]{0,40}(?:fail|error)|pcie driver install\w*[^\n]{0,10}(?:fail|error)'):
         return None
     k, d = ver(f.kernel) if f.kernel else None, ver(f.driver) if f.driver else None
     ev = f.lines(r'DKMS|del_timer|implicit decl|exit status|headers|secure ?boot')
@@ -93,7 +93,7 @@ def virtual_machine(f):
 @rule
 def not_on_pcie(f):
     prose = f.has(r"(?:not|n't|never|nothing|no longer|cannot|nor)[^.\n]{0,50}\blspci\b|\blspci\b[^.\n]{0,60}(?:not (?:show|list|see|detect|recogni)|n't (?:show|list|see|detect)|nothing|empty|no (?:hailo|device))|link down")
-    if f.lspci_hailo or not (f.lspci_hailo is False or prose):
+    if f.lspci_hailo or f.has('0b05:1d6f') or not (f.lspci_hailo is False or prose):
         return None
     if f.family != '10' and f.has(r'usb[^\n]{0,30}(?:nvme|m\.?2)[^\n]{0,30}(?:adapter|enclosure)|(?:nvme|m\.?2)[^\n]{0,20}\busb'):
         return Finding('usb-nvme-adapter', 80, 'A USB-to-NVMe adapter cannot carry a Hailo M.2 module', 'These adapters turn USB into disk commands. The Hailo chip needs real PCIe, which only Thunderbolt or USB4 enclosures pass on.',

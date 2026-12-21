@@ -10,9 +10,14 @@ _ANSI = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')
 V = r'(\d+\.\d+(?:\.\d+)?)'
 
 
+# Pasted source code mentions errors that did not happen: print("Failed ..."), raise RuntimeError("No device").
+_CODE = re.compile(r'^[ \t]*(?:print|exit|sys\.exit|raise|log(?:ging|ger)?\.\w+|parser\.add_argument|std::c(?:out|err)|f?printf|echo)\b *(?:\(|<<|\w+\(|["\'])[^\n]*$', re.M)
+
+
 def clean(text):
     text = re.sub(r'[^\n]*hypervisor \(qemu\) binaries[^\n]*', '', text)     # needrestart prints this on every Raspberry Pi
-    return _ANSI.sub('', text.translate(_TRANS)).replace('\r\n', '\n').replace('\\_', '_').replace('\\[', '[').replace('\\]', ']')
+    text = _CODE.sub('', _ANSI.sub('', text.translate(_TRANS)).replace('\r\n', '\n'))
+    return text.replace('\\_', '_').replace('\\[', '[').replace('\\]', ']')
 
 
 def ver(s):
@@ -93,6 +98,8 @@ def _chip(t, f):
         f.chip = m.lower()
     elif re.search(r'1e60:45c4', t, re.I):
         f.chip = 'hailo10h'
+    elif re.search(r'1e60:2864', t, re.I):       # the id is the same for Hailo-8 and 8L
+        f.chip = 'hailo8l' if re.search(_CHIP_NAMES['hailo8l'], t, re.I) else 'hailo8'
     n = {c: len(re.findall(p, t, re.I)) for c, p in _CHIP_NAMES.items()}
     n = {c: k for c, k in n.items() if k} or {c: 1 for c, p in _PRODUCTS.items() if re.search(p, t, re.I)}
     f.chips = set(n)

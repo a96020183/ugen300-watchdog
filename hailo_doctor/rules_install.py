@@ -5,15 +5,15 @@ from .facts import ver
 
 @rule
 def python_import(f):
-    m = f.has(r"No module named '?(hailo_platform|hailort|hailo_apps_infra|hailo_apps|hailo_sdk_client|hailo)\b") or \
+    m = f.has(r"No module named '?(hailo_platform|pyhailort|hailort|hailo_apps_infra|hailo_apps|hailo_sdk_client|hailo)\b") or \
         f.has(r"(?:not found|cannot|can't|fail\w*)[^\n]{0,20}import (hailo_platform|hailort|hailo)\b") or \
         f.has(r'\b(?:import|from) (hailo_platform|hailort|hailo_sdk_client|hailo)\b[^\n]{0,60}(?:fail|not found|error|empty|not working)')
     if not m:
         return None
     name, ev = m.group(1), f.lines(r'No module named|import hailo')
     venv = 'The virtual environment does not see the system packages, or it uses another Python version.'
-    if name == 'hailort':
-        return Finding('python-name', 88, 'The Python module is called hailo_platform, not hailort', 'The package is named hailort, but you import hailo_platform.',
+    if name in ('hailort', 'pyhailort'):
+        return Finding('python-name', 88, f'The Python module is called hailo_platform, not {name}', 'The package is named hailort, but you import hailo_platform.',
                        [look('python3 -c "import hailo_platform; print(hailo_platform.__version__)"')], ev, forum(9498, 18527))
     if name == 'hailo_sdk_client':
         return Finding('dfc-missing', 84, 'The Dataflow Compiler is not installed in this Python environment', 'hailo_sdk_client belongs to the compiler, which is separate from HailoRT and needs Linux on x86-64.',

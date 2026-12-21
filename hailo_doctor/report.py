@@ -26,7 +26,7 @@ def redact(text, names=None):
     text = re.sub(r'\b[\w.-]+@[\w-]+(?=[:~ ])(?=[^\n]{0,40}[$#])', '<me>@<host>', text)
     text = re.sub(r'\b[\w.+-]+@[\w-]+\.[\w.]+\b', '<email>', text)
     text = re.sub(r'\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b', '<mac>', text, flags=re.I)
-    text = re.sub(r'(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])', '<ip>', text)
+    text = re.sub(r'(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.-])', '<ip>', text)
     text = re.sub(r'((?:serial(?: number)?|soc[ _]id|unit level tracking id|part number)\s*[:=]\s*)\S+', r'\1<removed>', text, flags=re.I)
     text = re.sub(r'(USB\\VID_\w+&PID_\w+\\)[^\s|]+', r'\1<removed>', text)
     return re.sub(r'\b(?:hf_|sk-|ghp_|github_pat_)[\w-]{10,}', '<token>', text)
@@ -52,14 +52,16 @@ def as_text(d, healthy=False):
     line = ', '.join(f'{k} {v}' for k, v in known if v)
     if line:
         out += ['Found: ' + line, '']
+    if healthy:
+        out += ['No problem found: the chip answers, and its driver, library and firmware fit together.', '']
     if d.best:
         for i, x in enumerate(d.findings[:3]):
             out += [(_KIND[x.kind] if i == 0 else 'Also possible') + ': ' + x.title, _wrap(x.why, '  ')]
             if i == 0:
                 out += ['  Seen in:'] + ['     ' + e for e in x.evidence] if x.evidence else []
-            out += ['  What to do:'] + _steps(x.steps) + ['  Source: ' + '  '.join(x.sources[:3]), '']
+            out += ['  What to do:'] + _steps(x.steps) + (['  Source: ' + '  '.join(x.sources[:3])] if x.sources else []) + ['']
     elif healthy:
-        out += ['No problem found: the chip answers, and its driver, library and firmware fit together.', '']
+        pass
     elif d.about_compiler:
         out += ['This looks like a question about compiling a model. This tool only covers installing and running.',
                 'Better places: https://github.com/hailo-ai/hailo_model_zoo and the Dataflow Compiler guide.', '']

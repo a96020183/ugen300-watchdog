@@ -17,9 +17,12 @@ classifiers = [
     "Programming Language :: Python :: 3",
 ]
 
+[project.scripts]
+hailo-doctor = "hailo_doctor.__main__:main"
+
 [project.urls]
 Source = "https://github.com/a96020183/ugen300-watchdog"
 Issues = "https://github.com/a96020183/ugen300-watchdog/issues"
 
 [tool.setuptools]
-packages = ["ugen300_watchdog"]
+packages = ["ugen300_watchdog", "hailo_doctor"]

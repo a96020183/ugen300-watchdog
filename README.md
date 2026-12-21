@@ -4,6 +4,44 @@ Keep an app answering when an ASUS UGen300 (Hailo-10H) hangs, gets unplugged or 
 
 > Status: alpha (0.2.0). Plumbing is tested with a stand-in chip. The real-device numbers below were measured on a UGen300 (2026-11-29 to 12-01) with the same design inside [RobinSave](https://github.com/a96020183/RobinSave)'s station ([`backends/chip_process.py`](https://github.com/a96020183/RobinSave/blob/main/backends/chip_process.py) there), not with this package's own code.
 
+This repository has two tools:
+
+- **`hailo-doctor`** finds out why a Hailo-8, Hailo-10H or UGen300 is not detected, does not install, or stops with an error.
+- **`ugen300_watchdog`** keeps your app answering from the CPU while the chip hangs.
+
+This started with a real failure. We were building RobinSave for an ASUS UGen300 competition in 2026, and the stick sometimes hung in the middle of a sentence. We built the watchdog first, then the checks we wished we had. This is an unofficial community project, not affiliated with ASUS or Hailo.
+
+## hailo-doctor
+
+```
+pip install git+https://github.com/a96020183/ugen300-watchdog
+hailo-doctor                     # check this computer
+hailo-doctor --text error.txt    # explain output that somebody pasted (- reads standard input)
+hailo-doctor --report            # also print a report for a forum post, without names, addresses and serial numbers
+hailo-doctor --json              # for scripts and AI assistants
+```
+
+```
+$ echo "Driver version (4.18.0) is different from library version (4.19.0)" | hailo-doctor --text -
+Found: driver 4.18.0, HailoRT 4.19.0
+
+Most likely cause: The PCIe driver (4.18.0) and the HailoRT library (4.19.0) are different versions
+  HailoRT refuses to talk to a driver of another version.
+  ...
+```
+
+- It only reads. Commands that would change your system are printed and marked, never run.
+- Causes link to the forum thread, issue or source file they come from.
+- When the text does not say enough, it answers "I do not know the cause" and lists the commands whose output would help.
+- It covers installing and running on Linux and Windows. It does not cover compiling models.
+- Standard library only, nothing is sent anywhere.
+
+For Claude Code, Codex and similar assistants there is a skill in [`skills/hailo-doctor`](skills/hailo-doctor/SKILL.md).
+
+A wrong or missing diagnosis is a bug: please open an issue with the output of `hailo-doctor --report`.
+
+# The watchdog
+
 ## The problem
 
 On HailoRT 5.3.2 / Windows we have seen:

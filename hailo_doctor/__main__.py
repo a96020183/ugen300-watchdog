@@ -9,7 +9,7 @@ from .engine import diagnose
 
 def _healthy(d):
     f = d.facts
-    return bool(not d.best and f.firmware and f.library and (not f.driver or f.driver == f.library))
+    return bool(all(x.kind == 'harmless' for x in d.findings) and f.firmware and f.library and (not f.driver or f.driver == f.library))
 
 
 def main(argv=None):
@@ -24,7 +24,11 @@ def main(argv=None):
             s.reconfigure(encoding='utf-8', errors='replace')
     if a.text:
         try:
-            raw = sys.stdin.buffer.read() if a.text == '-' else open(a.text, 'rb').read()
+            if a.text == '-':
+                raw = sys.stdin.buffer.read()
+            else:
+                with open(a.text, 'rb') as fh:
+                    raw = fh.read()
         except OSError as e:
             p.error(f'cannot read {a.text}: {e.strerror}')
         text = raw.decode('utf-16' if raw[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8-sig', 'replace')     # PowerShell 5 writes UTF-16

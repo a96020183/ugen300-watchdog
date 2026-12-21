@@ -1,7 +1,7 @@
 """Text in, diagnosis out."""
 from dataclasses import asdict, dataclass, field
 
-from . import rules_device, rules_install, rules_more, rules_running, rules_usage, rules_versions  # noqa: F401  (each file registers its rules)
+from . import rules_device, rules_install, rules_live, rules_more, rules_running, rules_usage, rules_versions  # noqa: F401  (each file registers its rules)
 from .base import DIAGNOSIS, RULES
 from .codes import MEANING
 from .facts import Facts, parse
@@ -48,6 +48,8 @@ def diagnose(text):
         x = r(f)
         if x and x.score > found.get(x.id, x).score - 1:
             found[x.id] = x
+    if 'nothing-found' in found:
+        found = {'nothing-found': found['nothing-found']}      # everything else follows from this
     ranked = sorted(found.values(), key=lambda x: (x.kind == 'harmless', -x.score))
     compiler = bool(f.has(_COMPILER))
     if compiler:
