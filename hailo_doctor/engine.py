@@ -9,8 +9,8 @@ from .facts import Facts, parse
 # Building a model file is a different job with its own tools. Say so instead of guessing.
 _COMPILER = (r'hailomz|hailo_sdk_client|dataflow compiler|\bdfc\b|\.onnx|\.har\b|\.alls\b|calib|quantiz|model ?zoo.{0,30}compil|BackendAllocator|optimize_full')
 _WANTED = [
-    ('lspci -nn', lambda f: not f.lspci_ran),
-    ('sudo dmesg | grep -i hailo', lambda f: not f.has(r'\bhailo1?x? (?:[0-9a-f]{4}:)?[0-9a-f]{2}:|hailo1?x?: Init')),
+    ('lspci -nn', lambda f: not f.lspci_ran and 'windows' not in f.systems),
+    ('sudo dmesg | grep -i hailo', lambda f: not f.has(r'\bhailo1?x? (?:[0-9a-f]{4}:)?[0-9a-f]{2}:|hailo1?x?: Init') and 'windows' not in f.systems),
     ('hailortcli fw-control identify', lambda f: not f.firmware and not f.status),
     ('dpkg -l | grep -i hailo', lambda f: not f.packages and 'windows' not in f.systems),
     ('uname -r', lambda f: not f.kernel and 'windows' not in f.systems),

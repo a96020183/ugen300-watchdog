@@ -21,6 +21,10 @@ def nothing_here(f):
     if seen and not tool:
         return Finding('hailort-missing', 96, 'The device is there, but HailoRT is not installed', 'The chip needs a driver and the HailoRT library before any program can use it.',
                        reinstall(f) if not usb else [note(f'UGen300: install HailoRT 5.x and the package hailort-usb-driver with the same version, from {DEVZONE}.')], f.lines('0b05:1d6f|VID_0B05|1e60|not installed'))
+    if not seen and f.has('^no Hailo device in Device Manager'):
+        return Finding('device-gone', 95, 'HailoRT is installed, but Windows sees no Hailo device', 'The software cannot be the reason: the device does not even show up in Device Manager.',
+                       [note('Unplug the device, wait 10 seconds and plug it in again, straight into the computer and not through a hub. A UGen300 needs a USB-C port with 3 A.'),
+                        note('Still nothing? Try the other end of the cable, another cable and another port. An M.2 card: shut down before you touch it.'), look('hailortcli scan')], f.lines('no Hailo device|devices? not found'))
     return None
 
 

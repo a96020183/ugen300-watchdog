@@ -128,6 +128,11 @@ class LiveCheck(unittest.TestCase):
     def test_nothing_connected(self):
         self.assertEqual(best('== system\nWindows 10 build 19045 AMD64\n\n== devices\nno Hailo device in Device Manager\n\n== hailortcli --version\nhailortcli is not installed'), 'nothing-found')
 
+    def test_windows_does_not_see_the_device(self):
+        text = '== system\nWindows 11 build 26100 AMD64\n\n== devices\nno Hailo device in Device Manager\n\n== hailortcli --version\nHailoRT-CLI version 5.3.2\n\n== hailortcli scan\nHailo devices not found'
+        self.assertEqual(best(text), 'device-gone')
+        self.assertFalse([c for c in diagnose(text.replace('no Hailo device in Device Manager', 'x')).missing if 'lspci' in c or 'dmesg' in c])
+
     def test_chip_that_does_not_answer(self):
         self.assertEqual(best(PI_OK.split('Executing on')[0] + '(no answer within 15 s)'), 'chip-hangs')
 
