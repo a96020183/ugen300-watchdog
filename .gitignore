@@ -2,3 +2,7 @@ __pycache__/
 *.pyc
 *.hef
 models/
+build/
+dist/
+*.egg-info/
+.venv/

@@ -2,11 +2,11 @@
 
 Keep an app answering when an ASUS UGen300 (Hailo-10H) hangs, gets unplugged or runs hot.
 
-> Status: private, pre-release. Plumbing is tested with a stand-in chip. The real-device numbers below were measured on a UGen300 (2026-11-29 to 12-01) with the same design inside RobinSave's station (`backends/chip_process.py` there), not with this package's own code.
+> Status: alpha (0.1.0). Plumbing is tested with a stand-in chip. The real-device numbers below were measured on a UGen300 (2026-11-29 to 12-01) with the same design inside [RobinSave](https://github.com/a96020183/RobinSave)'s station ([`backends/chip_process.py`](https://github.com/a96020183/RobinSave/blob/main/backends/chip_process.py) there), not with this package's own code.
 
 ## The problem
 
-On HailoRT 5.3.2 / Windows we and other UGen300 users have seen:
+On HailoRT 5.3.2 / Windows we have seen:
 
 - A generation that never returns. pyHailoRT holds the GIL while it generates, so the stuck call can freeze the rest of the process.
 - Re-opening the device inside the same process can hang `release()`.
@@ -26,6 +26,14 @@ If people are waiting on your app, for example someone is in the middle of a sen
 | **Give up politely** | More than `max_restarts` failures in `restart_window_s` means the chip is left alone. The CPU keeps serving, and `health()` says so, so a person can re-plug it. |
 
 Standard library only. The chip side uses whatever pyHailoRT API your models need.
+
+## Install
+
+```
+pip install git+https://github.com/a96020183/ugen300-watchdog
+```
+
+Python 3.9 or newer, no other packages. pyHailoRT (`hailo_platform`) comes from Hailo and is only needed by your own chip code. So far this has only been run on Windows 10.
 
 ## Use
 
@@ -67,7 +75,7 @@ These use a stand-in chip, so no UGen300 is needed. They cover a hang, a crash, 
 
 ## License
 
-To be decided before release.
+Apache-2.0, see [LICENSE](LICENSE).
 
 ## Lessons from the real device
 
