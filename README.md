@@ -2,7 +2,7 @@
 
 Keep an app answering when an ASUS UGen300 (Hailo-10H) hangs, gets unplugged or runs hot.
 
-> Status: alpha (0.1.0). Plumbing is tested with a stand-in chip. The real-device numbers below were measured on a UGen300 (2026-11-29 to 12-01) with the same design inside [RobinSave](https://github.com/a96020183/RobinSave)'s station ([`backends/chip_process.py`](https://github.com/a96020183/RobinSave/blob/main/backends/chip_process.py) there), not with this package's own code.
+> Status: alpha (0.2.0). Plumbing is tested with a stand-in chip. The real-device numbers below were measured on a UGen300 (2026-11-29 to 12-01) with the same design inside [RobinSave](https://github.com/a96020183/RobinSave)'s station ([`backends/chip_process.py`](https://github.com/a96020183/RobinSave/blob/main/backends/chip_process.py) there), not with this package's own code.
 
 ## The problem
 
@@ -23,6 +23,7 @@ If people are waiting on your app, for example someone is in the middle of a sen
 | **Kill and restart** | A call with no answer inside its budget kills the child. That call goes to your CPU spare. A new child starts in the background, and calls go back to the chip when it is up. |
 | **Hedge** | If the chip has not answered within its usual slowest time, the CPU answers the same input now. The late chip answer is dropped. |
 | **Heartbeat + heat** | The chip temperature is read every 10 s (in RobinSave also during calls: the control channel answers in about 1 ms). A child that died while idle is replaced before the next call. Above `hot_c` (or when HailoRT reports throttling), the methods you mark `offload` go to the CPU until the chip cools. |
+| **Say when a restart is not enough** | After `wedged_after` failed restarts in a row, or when the child cannot be killed, `health()['wedged']` turns true and `on_wedged(health)` is called once. The CPU keeps serving. Use the hook to alert a person or schedule a reboot. |
 | **Give up politely** | More than `max_restarts` failures in `restart_window_s` means the chip is left alone. The CPU keeps serving, and `health()` says so, so a person can re-plug it. |
 
 Standard library only. The chip side uses whatever pyHailoRT API your models need.
@@ -33,7 +34,18 @@ Standard library only. The chip side uses whatever pyHailoRT API your models nee
 pip install git+https://github.com/a96020183/ugen300-watchdog
 ```
 
-Python 3.9 or newer, no other packages. pyHailoRT (`hailo_platform`) comes from Hailo and is only needed by your own chip code. So far this has only been run on Windows 10.
+Python 3.9 or newer, no other packages. pyHailoRT (`hailo_platform`) comes from Hailo and is only needed by your own chip code. 
+### What has been tested where
+
+| | Stand-in chip | Real chip |
+|---|---|---|
+| Windows + ASUS UGen300 (USB) | yes | the same design inside RobinSave, not yet this package |
+| Linux x86-64 and arm64 | yes, in CI | not yet |
+| Raspberry Pi 5 + AI HAT+ 2 (Hailo-10H, PCIe) | not yet | not yet, reports welcome |
+
+### Raspberry Pi AI HAT+ 2: what to expect
+
+Killing the child frees your app. It does not repair the chip. Hailo-10H users on the Pi have reported states that outlive the process, such as [the connection closing after about 5,000 frames](https://community.hailo.ai/t/hailo-10h-communication-closed-after-5000-frames-of-continuous-inference-ai-hat-2-pi-5/19012) and [throughput dropping until a host reboot](https://community.hailo.ai/t/hailo-10h-throughput-degrades-irreversibly-within-minutes-of-continuous-use-125-41-fps-only-host-reboot-recovers/19218). For the first kind, this package is meant to keep your app answering from the CPU and tell you a reboot is needed. It does not detect a slow drop in throughput; `hedge_s` only covers single calls that run late.
 
 ## Use
 
@@ -71,7 +83,7 @@ Setup: ASUS UX310UQ notebook, Windows 10, HailoRT 5.3.2, USB-C at 1.5 A. Whisper
 python -m unittest discover -s tests
 ```
 
-These use a stand-in chip, so no UGen300 is needed. They cover a hang, a crash, errors keeping their type, a failed start, CPU then back to the chip, hedging, giving up, the heartbeat finding a dead child, and the heat offload.
+These use a stand-in chip, so no UGen300 is needed. They cover a hang, a crash, errors keeping their type, a failed start, CPU then back to the chip, hedging, giving up, a chip that needs a person, the heartbeat finding a dead child, and the heat offload.
 
 ## License
 

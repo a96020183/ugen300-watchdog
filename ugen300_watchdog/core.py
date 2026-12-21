@@ -108,7 +108,7 @@ class ChipProcess:
         self.wait_s = {'__thermal__': 1.0, **(wait_s or {})}
         self.slot = threading.Lock()
         self.ids = itertools.count(1)
-        self.dead, self.why_dead = False, None
+        self.dead, self.why_dead, self.unkillable = False, None, False
         self.calls, self.last_call = 0, 0.0
         t0 = time.monotonic()
         self.proc.start()
@@ -132,6 +132,7 @@ class ChipProcess:
         try:
             self.proc.kill()
             self.proc.join(5)
+            self.unkillable = self.proc.is_alive()  # Linux: stuck inside a driver call, holds the device until a reboot
         except Exception:
             pass
 
@@ -192,10 +193,14 @@ class Supervisor:
     """Chip first, CPU spare second, and back to the chip after a restart.
     make_spare() builds the CPU object (same method names). remake() builds a new ChipProcess.
     hedge_s {method: s}: past this the CPU answers the same input while the chip finishes (needs a warm spare).
-    offload: methods that go to the CPU while Watch says the chip is hot."""
+    offload: methods that go to the CPU while Watch says the chip is hot.
+    wedged_after: this many failed restarts in a row (or a child that cannot be killed) means a new process does not
+    help and a person has to re-plug, power-cycle or reboot. health()['wedged'] turns True, on_wedged(health) is called
+    once, and restarts go on every wedged_retry_s in case the device comes back."""
 
     def __init__(self, primary, make_spare, remake=None, prewarm=True, max_errors=2, max_busy=5, retry_s=10.0,
-                 hedge_s=None, offload=(), max_restarts=3, restart_window_s=600.0):
+                 hedge_s=None, offload=(), max_restarts=3, restart_window_s=600.0,
+                 wedged_after=3, wedged_retry_s=60.0, on_wedged=None):
         self.primary, self.make_spare, self.remake = primary, make_spare, remake
         self.spare, self.spare_error = None, None
         self.primary_failed, self.gave_up, self.hot = False, False, False
@@ -203,6 +208,8 @@ class Supervisor:
         self.max_errors, self.max_busy, self.retry_s = max_errors, max_busy, retry_s
         self.hedge_s, self.offload = dict(hedge_s or {}), set(offload)
         self.max_restarts, self.restart_window_s = max_restarts, restart_window_s
+        self.wedged_after, self.wedged_retry_s, self.on_wedged = wedged_after, wedged_retry_s, on_wedged
+        self.wedged, self.failed_restarts, self.restart_error = False, 0, None
         self.recoveries, self.last_failure, self.last_recovery_s, self.failures_at = 0, None, None, []
         self._lock = threading.Lock()
         self._loader = self._remaker = None
@@ -248,14 +255,32 @@ class Supervisor:
                 self._remaker = threading.Thread(target=self._remake_loop, name='chip-restart', daemon=True)
                 self._remaker.start()
 
+    def _mark_wedged(self, why):
+        if self.wedged:
+            return
+        self.wedged = True
+        print(f'ugen300-watchdog: a new process does not bring the chip back ({why}); re-plug, power-cycle or reboot',
+              file=sys.stderr, flush=True)
+        if self.on_wedged:
+            try:
+                self.on_wedged(self.health())
+            except Exception as exc:
+                print(f'ugen300-watchdog: on_wedged failed: {exc!r}', file=sys.stderr, flush=True)
+
     def _remake_loop(self):
         t0 = time.monotonic()
+        if getattr(self.primary, 'unkillable', False):
+            self._mark_wedged('the old child cannot be killed')
         while not self._released:
             try:
                 new = self.remake()
             except Exception as exc:
-                print(f'ugen300-watchdog: restart failed, retrying in {self.retry_s:.0f} s: {exc!r}', file=sys.stderr, flush=True)
-                time.sleep(self.retry_s)
+                self.failed_restarts, self.restart_error = self.failed_restarts + 1, repr(exc)[:200]
+                if self.failed_restarts >= self.wedged_after:
+                    self._mark_wedged(f'{self.failed_restarts} failed restarts')
+                pause = self.wedged_retry_s if self.wedged else self.retry_s
+                print(f'ugen300-watchdog: restart failed, retrying in {pause:.0f} s: {exc!r}', file=sys.stderr, flush=True)
+                time.sleep(pause)
                 continue
             if self._released:
                 new.release()
@@ -263,6 +288,7 @@ class Supervisor:
             with self._lock:
                 self.primary, self.errors = new, {}
                 self.primary_failed = False
+                self.wedged, self.failed_restarts, self.restart_error = False, 0, None
                 self.recoveries += 1
                 self.last_recovery_s = round(time.monotonic() - t0, 1)
             return
@@ -317,6 +343,7 @@ class Supervisor:
 
     def health(self):
         return {'serving': 'host CPU' if self.primary_failed else 'chip', 'gave_up': self.gave_up, 'hot': self.hot,
+                'wedged': self.wedged, 'failed_restarts': self.failed_restarts, 'restart_error': self.restart_error,
                 'recoveries': self.recoveries, 'last_failure': self.last_failure, 'last_recovery_s': self.last_recovery_s,
                 'hedged': self.hedged, 'consecutive_errors': self.errors, 'spare_ready': self.spare is not None,
                 'spare_error': self.spare_error,

@@ -103,6 +103,46 @@ class SupervisorTest(unittest.TestCase):
             sup.release()
 
 
+    def test_wedged_chip_is_reported_then_comes_back(self):
+        plugged, told = {'in': False}, []
+
+        def remake():
+            if not plugged['in']:
+                raise RuntimeError('HAILO_OUT_OF_PHYSICAL_DEVICES')
+            return chip()
+        sup = Supervisor(chip(), Cpu, remake=remake, retry_s=0.05, wedged_after=2, wedged_retry_s=0.2, on_wedged=told.append)
+        try:
+            sup._loader.join(5)
+            self.assertEqual(sup.call('run', 'CRASH')['by'], 'cpu')
+            end = time.time() + 10
+            while not told:
+                self.assertLess(time.time(), end, 'wedged was never reported')
+                time.sleep(0.02)
+            self.assertTrue(told[0]['wedged'])
+            self.assertIn('HAILO_OUT_OF_PHYSICAL_DEVICES', told[0]['restart_error'])
+            self.assertEqual(sup.call('run', 'x')['by'], 'cpu')
+            plugged['in'] = True
+            wait_up(sup)
+            self.assertNotEqual(sup.call('run', 'x')['by'], 'cpu')
+            self.assertFalse(sup.health()['wedged'])
+            self.assertEqual(len(told), 1)
+        finally:
+            sup.release()
+
+    def test_child_that_cannot_be_killed_is_wedged(self):
+        told = []
+        first = chip()
+        sup = Supervisor(first, Cpu, remake=chip, retry_s=0.05, on_wedged=told.append)
+        try:
+            sup._loader.join(5)
+            first.unkillable = True
+            sup.primary_down(ChipHung('test'))
+            wait_up(sup, first)
+            self.assertEqual(len(told), 1)
+        finally:
+            sup.release()
+
+
 class WatchTest(unittest.TestCase):
     def test_heartbeat_and_heat(self):
         tf = Path(tempfile.mkdtemp()) / 't.txt'

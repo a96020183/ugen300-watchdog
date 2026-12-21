@@ -27,4 +27,4 @@ from .core import (ChipBusy, ChipCallError, ChipGone, ChipHung, ChipProcess, Sup
 
 __all__ = ['ChipProcess', 'Supervisor', 'Watch', 'read_thermal', 'is_timeout',
            'ChipHung', 'ChipGone', 'ChipBusy', 'ChipCallError', 'SupervisorSwitching']
-__version__ = '0.1.0'
+__version__ = '0.2.0'
