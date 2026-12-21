@@ -20,10 +20,11 @@ _PS = ('Get-CimInstance Win32_PnPEntity | Where-Object { $_.PNPDeviceID -match "
 
 def run(cmd, timeout=TIMEOUT_S):
     """Output of a command as text, or None when the program does not exist."""
-    if not shutil.which(cmd[0]):
+    exe = shutil.which(cmd[0])
+    if not exe:
         return None
     try:
-        p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=timeout,
+        p = subprocess.run([exe] + cmd[1:], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=timeout,
                            env=dict(os.environ, LC_ALL='C.UTF-8'))
     except subprocess.TimeoutExpired:
         return f'(no answer within {timeout} s)'
