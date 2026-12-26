@@ -10,7 +10,7 @@ Hailo has two product lines that do not mix: Hailo-8/8L use HailoRT 4.x (driver 
 ## Steps
 
 1. On the computer with the chip: `hailo-doctor --json`. For pasted output: save it to a file and run `hailo-doctor --text FILE --json`.
-   Not installed? `pip install git+https://github.com/a96020183/ugen300-watchdog`, or in a clone of the repository `python -m hailo_doctor`.
+   Not installed? `pip install git+https://github.com/a96020183/ugen300-watchdog` (`pipx install ...` on Raspberry Pi OS and other systems that refuse pip), or in a clone of the repository `python -m hailo_doctor`.
    A program fails? `hailo-doctor --run <the command>` runs it and writes hailo-report.md with the output, the HailoRT log and the chip the model file was built for. Ask before you run a command that the user has not run already.
 2. Read `verdict`:
    - `healthy`: the installation is fine. Look at the user's own code.

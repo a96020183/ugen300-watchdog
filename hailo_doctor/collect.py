@@ -18,19 +18,31 @@ _PS = ('Get-CimInstance Win32_PnPEntity | Where-Object { $_.PNPDeviceID -match "
        'Get-CimInstance Win32_PnPSignedDriver | Where-Object { $_.DeviceName -match "hailo" } | ForEach-Object { "driver version $($_.DriverVersion) ($($_.DeviceName))" }')
 
 
+def find(name):
+    """Full path of a program. The Windows installer of HailoRT does not always put its folder on the PATH."""
+    return shutil.which(name) or (name == 'hailortcli' and os.name == 'nt'
+                                  and shutil.which(name, path=os.path.join(os.environ.get('ProgramFiles', r'C:\Program Files'), 'HailoRT', 'bin'))) or None
+
+
 def run(cmd, timeout=TIMEOUT_S):
     """Output of a command as text, or None when the program does not exist."""
-    exe = shutil.which(cmd[0])
+    exe = find(cmd[0])
     if not exe:
         return None
     try:
-        p = subprocess.run([exe] + cmd[1:], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=timeout,
-                           env=dict(os.environ, LC_ALL='C.UTF-8'))
-    except subprocess.TimeoutExpired:
-        return f'(no answer within {timeout} s)'
+        p = subprocess.Popen([exe] + cmd[1:], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                             env=dict(os.environ, LC_ALL='C.UTF-8', HAILORT_LOGGER_PATH='NONE'))     # NONE: HailoRT writes no log file for our own questions
     except OSError as e:
         return f'({e.__class__.__name__})'
-    return p.stdout.decode('utf-8', 'replace').strip()
+    try:
+        return p.communicate(timeout=timeout)[0].decode('utf-8', 'replace').strip()
+    except subprocess.TimeoutExpired:
+        p.kill()
+    try:
+        p.communicate(timeout=2)
+    except subprocess.TimeoutExpired:       # do not wait for it: a process that is stuck inside a driver call only ends with a reboot
+        return f'(no answer within {timeout} s, and the process cannot be stopped: it is stuck inside the driver)'
+    return f'(no answer within {timeout} s)'
 
 
 def _grep(text, pattern, tail=80):
@@ -58,7 +70,7 @@ def _kernel_log():
     log = run(['dmesg'])
     if not log or 'not permitted' in log:
         log = run(['journalctl', '-k', '-b', '--no-pager', '-o', 'cat'])
-    if log is None or 'not permitted' in log or 'No journal files' in log:
+    if not log or re.search('not permitted|No journal files|not seeing messages|insufficient permissions', log):
         return '(needs sudo)'
     return _grep(log, r'hailo|find_vma|AER:') or '(no line about Hailo)'
 
@@ -141,7 +153,7 @@ def _windows():
 def sections(python=None):
     """[(title, output)], collected in parallel. A check that has nothing to say is left out."""
     jobs = _windows() if os.name == 'nt' else _linux() if sys.platform.startswith('linux') else [('system', lambda: f'{platform.system()} {platform.machine()}: HailoRT only exists for Linux and Windows')]
-    jobs += [('hailortcli --version', lambda: run(['hailortcli', '--version']) or 'hailortcli is not installed'),
+    jobs += [('hailortcli --version', lambda: run(['hailortcli', '--version']) or 'hailortcli was not found'),
              ('hailortcli scan', lambda: run(['hailortcli', 'scan'])),
              ('python binding', lambda: _binding(python))]
     with ThreadPoolExecutor(6) as pool:
@@ -151,9 +163,14 @@ def sections(python=None):
 
 
 def _binding(python=None):
-    py = python or sys.executable or 'python3'       # the Python of the user's own command, when there is one
-    out = run([py, '-c', _IMPORT]) or ''
-    return out.split('\n')[-1]
+    """Which Python sees hailo_platform: the one of the user's command when there is one, else this one and then the one of the system."""
+    tried = [python] if python else [sys.executable or 'python3'] + ['/usr/bin/python3'] * (os.name != 'nt')
+    for py in tried:
+        out = (run([py, '-c', _IMPORT]) or '').split('\n')[-1]
+        if out.startswith('hailo_platform ') or out.startswith('(no answer'):
+            return out
+    # Not a fault by itself: C++, GStreamer and rpicam-apps do not need it. The real import error is in the output of the user's program.
+    return 'hailo_platform is not visible to ' + ' or '.join(tried)
 
 
 def _safe(fn):

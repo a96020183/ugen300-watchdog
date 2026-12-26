@@ -1,5 +1,5 @@
 """Python, packages, installers, GStreamer, the USB stick and Windows."""
-from .base import APPS_ISSUES, DEVZONE, PI5_ISSUES, Finding, change, forum, look, note, on_pi_os, reinstall, rule
+from .base import APPS_ISSUES, DEVZONE, PI5_ISSUES, Finding, change, forum, look, note, on_pi_os, on_windows, reinstall, rule
 from .facts import ver
 
 
@@ -20,7 +20,7 @@ def python_import(f):
                        [look('which python; pip list | grep -i hailo'), note('Install the hailo_dataflow_compiler wheel in its own environment, or use the Hailo AI Software Suite docker image. Start Jupyter from that same environment.')], ev, forum(18596, 2585))
     if name.startswith('hailo_apps'):
         return Finding('venv', 84, 'The hailo-apps package is not installed in the Python that runs the script', 'Each new terminal has to activate the environment first.',
-                       [look('which python; pip show hailo-apps'), change('source setup_env.sh   # in the repository folder'), note('Not there: run sudo ./install.sh again and read the first error.')], ev, forum(13709))
+                       [look('which python; pip show hailo-apps'), change('source setup_env.sh   # in the repository folder'), note('Not there? Run the installer again and read the first error:'), change('sudo ./install.sh')], ev, forum(13709))
     if name == 'hailo':
         fix = change('sudo apt install --reinstall python3-hailo-tappas') if on_pi_os(f) else note('Install hailo-tappas-core and its Python binding from the Developer Zone. The apt package only exists on Raspberry Pi OS.')
         return Finding('venv', 82, 'The Python module "hailo" (from TAPPAS) is not visible to this Python', 'It comes with hailo-tappas-core, not with HailoRT. ' + venv,
@@ -85,7 +85,7 @@ def installer_versions(f):
         why = 'It looks for known version numbers and for the Raspberry Pi package names, so a wheel inside a venv, a package under another name or a half-removed package is not found.'
     fix = [change('sudo apt install hailo-tappas-core=5.1.0 python3-hailo-tappas=5.1.0')] if tappas else []
     return Finding('hailo-apps-versions', 86, 'The hailo-apps installer does not accept the installed versions', why,
-                   [look('hailortcli --version; dpkg -l | grep -i hailo')] + fix + [note('Use the newest https://github.com/hailo-ai/hailo-apps (the old name was hailo-apps-infra), then run sudo ./install.sh again.'),
+                   [look('hailortcli --version; dpkg -l | grep -i hailo')] + fix + [note('Get the newest https://github.com/hailo-ai/hailo-apps (the old name was hailo-apps-infra), then run its installer again:'), change('sudo ./install.sh'),
                     note('Changed the chip or the packages a moment ago? Reboot first: without a running driver the check finds nothing.')],
                    f.lines(r'valid|not detected|SUMMARY|Missing|required versions'), forum(19211, 19747, 19170, 18527, 18681))
 
@@ -100,9 +100,9 @@ def tappas_version(f):
 
 @rule
 def locale_error(f):
-    if f.has(r"UnicodeEncodeError: '(?:latin-1|ascii|charmap)'"):
-        return Finding('locale', 92, 'The terminal is not set to UTF-8, and the installer prints emoji', 'Python stops at the first character it cannot print. Hailo itself is fine.',
-                       [change('export PYTHONUTF8=1 LANG=C.UTF-8 LC_ALL=C.UTF-8'), note('Then run the same command again.')], f.lines('UnicodeEncode'), forum(17249))
+    if f.has(r"UnicodeEncodeError: '(?:latin-1|ascii|charmap|cp\d+)'"):
+        return Finding('locale', 92, 'The terminal is not set to UTF-8, and the program prints a character that it cannot show', 'Python stops at the first such character, often an emoji. Hailo itself is fine.',
+                       [change('$env:PYTHONUTF8 = 1   # PowerShell, for this window') if on_windows(f) else change('export PYTHONUTF8=1 LANG=C.UTF-8 LC_ALL=C.UTF-8'), note('Then run the same command again.')], f.lines('UnicodeEncode'), forum(17249))
     return None
 
 
@@ -144,7 +144,7 @@ def usb_stick(f):
     if f.has(r'fps[^\n]{0,60}(?:lower|slow|less|low)|(?:lower|slow|less)[^\n]{0,40}(?:fps|model zoo|reference)'):
         return Finding('usb-bandwidth', 74, 'The stick is slower than the Model Zoo numbers because of USB', 'The published numbers are measured on PCIe gen 3 x4. USB moves each picture more slowly, so models with a large input lose the most.',
                        [look('lsusb -t   # 10000M is good, 5000M or 480M means a slower port or cable'), note('Use a direct USB 3.2 gen 2 port that delivers 3 A.')], f.lines('fps'), forum(19320), 'limit')
-    if f.has(r'hailo_usb_loader|usb (?:linux )?driver|usb package|\.swu'):
+    if 'hailort-usb-driver' not in f.packages and f.has(r'hailo_usb_loader|usb (?:linux )?driver|usb package|\.swu'):
         return Finding('usb-driver-package', 78, 'The UGen300 needs the package hailort-usb-driver, which is separate from HailoRT', 'It brings hailo_usb_loader, the device images and the udev rules. The source repository does not contain them.',
                        [note(f'Download hailort-usb-driver with the same version as HailoRT from {DEVZONE}. Do not choose a Python version in the filter: that hides the package.'), look('lsusb | grep 0b05:1d6f; ls /lib/firmware/hailo/hailo10h_usb')], f.lines('usb'), forum(20004, 19479))
     if 79 in f.status:

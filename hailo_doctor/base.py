@@ -59,6 +59,12 @@ def forum(*ids):
     return [FORUM + str(i) for i in ids]
 
 
+def on_windows(f):
+    """The computer runs Windows. In a pasted text Windows can also be only the place where somebody opened a terminal."""
+    m = f.has(r'^== system\n(\w+)')
+    return m.group(1) == 'Windows' if m else 'windows' in f.systems and not f.kernel and not {'rpi', 'wsl', 'jetson', 'docker', 'ubuntu', 'trixie', 'bookworm', 'proxmox', 'yocto'} & f.systems
+
+
 def on_pi_os(f):
     return 'rpi' in f.systems and 'ubuntu' not in f.systems
 
@@ -71,12 +77,20 @@ def reinstall(f):
         return head + [change('sudo apt update && sudo apt full-upgrade'), change('sudo apt install dkms'),
                        change('sudo apt install --reinstall ' + pkg), change('sudo reboot')]
     line = {'8': '4.x', '10': '5.x'}.get(f.family, '4.x for Hailo-8/8L, 5.x for Hailo-10H')
+    if on_windows(f):
+        return [look('hailortcli --version'), note('Close every program that uses the chip, remove HailoRT in Settings > Apps, and restart Windows.'),
+                note(f'Install HailoRT ({line}) from {DEVZONE}. The Windows installer brings the driver, the library and hailortcli in one version. Then install the Python wheel of the same version.')]
     return [note(f'Download the PCIe driver, HailoRT and the Python wheel, all with the same version ({line}), from {DEVZONE}'),
             change('sudo apt install dkms build-essential linux-headers-$(uname -r)'),
             change('sudo dpkg -i hailort-pcie-driver_<version>_all.deb hailort_<version>_<arch>.deb'), change('sudo reboot')]
 
 
-CLEAN = [look("dpkg -l | grep -i hailo; dkms status; find /lib/modules -name 'hailo*'"),
-         change('sudo apt purge <every hailo package from that list>'),
-         change("sudo find /lib/modules -name 'hailo*.ko*' -delete && sudo depmod -a && sudo update-initramfs -u"),
-         note('Then install one complete set, and reboot.')]
+def clean(f, sure=True):
+    """Remove a mixed installation. Old driver files are moved away and not deleted: one of them can belong to the kernel package."""
+    if on_windows(f):
+        return []
+    move = [look("find /lib/modules/$(uname -r) -name 'hailo*.ko*'   # driver files that are still there after the purge"),
+            change('sudo mkdir -p /var/backups/hailo-drivers'),
+            change("sudo find /lib/modules/$(uname -r) -name 'hailo*.ko*' -exec mv --backup=numbered -t /var/backups/hailo-drivers {} + && sudo depmod -a && sudo update-initramfs -u"),
+            note('Raspberry Pi kernels bring their own Hailo-8 driver. If you need that one again, reinstall the linux-image package of your kernel or move the file back.')]
+    return [look('dpkg -l | grep -i hailo; dkms status'), change('sudo apt purge <every hailo package from that list>')] + (move if sure else []) + [note('Then install one complete set, and reboot.')]

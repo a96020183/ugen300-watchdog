@@ -1,9 +1,10 @@
 """Text in, diagnosis out."""
+import re
 from dataclasses import asdict, dataclass, field
 
 from . import rules_device, rules_install, rules_live, rules_more, rules_running, rules_usage, rules_versions  # noqa: F401  (each file registers its rules)
-from .base import DIAGNOSIS, RULES
-from .codes import MEANING
+from .base import DIAGNOSIS, RULES, note, on_windows
+from .codes import explain
 from .facts import Facts, parse
 
 # Building a model file is a different job with its own tools. Say so instead of guessing.
@@ -41,13 +42,41 @@ class Diagnosis:
         }
 
 
-def diagnose(text):
-    f = parse(text)
+_LINUX = re.compile(r'\b(?:sudo|dmesg|lspci|lsusb|lsmod|modinfo|dkms|dpkg|apt|uname|systemctl|mokutil|gst-\w+|v4l2-ctl)\b|(?:^|[\s"\'])(?:/(?:etc|sys|lib|usr|dev|boot|var|run)/|~/)')
+_USER_PROGRAM = re.compile(r'^== (?:command|result|output|new lines in hailort\.log)\n.*?(?=^== |\Z)', re.M | re.S)
+
+
+def _windows_steps(steps):
+    out = []
+    for s in steps:
+        if s.kind != 'note' and _LINUX.search(s.text):
+            s = note('Shut the computer down.') if 'poweroff' in s.text else None
+        if s:
+            out.append(s)
+    return out
+
+
+def _run_rules(f):
     found = {}
     for r in RULES:
         x = r(f)
         if x and x.score > found.get(x.id, x).score - 1:
             found[x.id] = x
+    return found
+
+
+def diagnose(text):
+    f = parse(text)
+    found = _run_rules(f)
+    if f.has(r'^== system$') and f.has(r'^== output$'):
+        # The output of the user's own program can talk about anything. Only a clear message in it counts as a diagnosis.
+        without = _run_rules(parse(_USER_PROGRAM.sub('', text)))
+        for x in found.values():
+            if x.id not in without and x.score < 80:
+                x.score = min(x.score, DIAGNOSIS - 5)
+    if on_windows(f):
+        for x in found.values():
+            x.steps = _windows_steps(x.steps)
     if 'nothing-found' in found:
         found = {'nothing-found': found['nothing-found']}      # everything else follows from this
     ranked = sorted(found.values(), key=lambda x: (x.kind == 'harmless', -x.score))
@@ -57,5 +86,5 @@ def diagnose(text):
         ranked = [x for x in ranked if x.score >= 84]
     d = Diagnosis(f, [x for x in ranked if x.score >= DIAGNOSIS], [x for x in ranked if x.score < DIAGNOSIS], compiler)
     d.missing = [cmd for cmd, wanted in _WANTED if wanted(f)] if not d.best and not (compiler and not d.hints) else []
-    d.codes = [(n,) + MEANING[n] for n in f.status if n in MEANING]
+    d.codes = [(n,) + explain(n, name, f.major) for n, name in f.names.items() if explain(n, name, f.major)]
     return d

@@ -1,0 +1,5 @@
+include CHANGELOG.md CONTRIBUTING.md SECURITY.md
+recursive-include tests *.py *.json
+recursive-include examples *.py
+recursive-include tools *.py
+recursive-include skills *.md

@@ -1,6 +1,7 @@
 """The installation works, but running a model fails, stops or gets slow."""
-from .base import APPS_ISSUES, DRIVERS, PI5_ISSUES, Finding, change, forum, look, note, rule
+from .base import APPS_ISSUES, DEVZONE, DRIVERS, PI5_ISSUES, Finding, change, forum, look, note, rule
 from .facts import ver
+from .rules_live import _live, _seen, _usb
 
 
 @rule
@@ -51,6 +52,18 @@ def connection_closed(f):
 
 
 @rule
+def stalls_after_hours(f):
+    waits = f.has(r'hailo_vdma_context_wait_for_interrupt')
+    if f.family == '10' and 62 not in f.status and (waits or f.has(r'(?:stops?|freez\w*|stall\w*|hang\w*)[^.\n]{0,80}(?:every few hours|\d+[- ]?\d* ?h(?:ours)?\b)|every few hours[^.\n]{0,80}(?:stop|freez|stall|hang)')) and (not f.library or ver(f.library) < (5, 4, 0)):
+        return Finding('10h-stalls', 80, 'The Hailo-10H stops returning results after some hours, without any error', 'Reported with 5.1.1: every process waits for the chip at the same moment, and nothing is logged. '
+                       'For that user the stalls were gone after moving everything to 5.4.0 (71 hours without one, before that more than three a day).',
+                       [note(f'Move driver, firmware, HailoRT, TAPPAS and the HEF files together to 5.4.0 or newer, from {DEVZONE}. Remove the h10 packages of Raspberry Pi OS first.'),
+                        note('Until then: restart the program when no result arrives in time. The package ugen300_watchdog in this repository does that and answers from the CPU meanwhile.')],
+                       f.lines(r'wait_for_interrupt|every few hours|stops? return|freez'), forum(19950, 20038), 'known')
+    return None
+
+
+@rule
 def slows_down(f):
     cma = f.has(r'cma_alloc[^\n]*(?:fail|-16)')
     slow = f.has(r'(?:throughput|fps|performance)[^.\n]{0,60}(?:degrad|drop|decreas|lower and lower)|(?:degrad|drop)[^.\n]{0,40}(?:throughput|fps)|slower and slower')
@@ -80,6 +93,8 @@ def llama_loop(f):
 def device_busy(f):
     if not {73, 74} & set(f.status) and not f.has(r'not enough free devices|device (?:is )?(?:already )?in use'):
         return None
+    if 73 not in f.status and (_live(f) and not _seen(f) or f.lspci_hailo is False and not _usb(f)):
+        return None         # no free device because there is none
     m = f.has(r'requested: (\d+), found: (\d+)')
     multi = m and int(m.group(1)) > 1
     return Finding('device-busy', 90, 'The program asks for more Hailo devices than you have' if multi else 'Something else already holds the chip: another program, or another VDevice in the same program',
@@ -135,7 +150,7 @@ def buffer_size(f):
 
 @rule
 def hef_missing(f):
-    m = f.has(r'Error opening file (\S+)')
+    m = f.has(r'Error opening file (\S+\.hef)\b') or f.has(r'hailort\][^\n]*Error opening file (\S+)')
     if m or 13 in f.status:
         return Finding('hef-missing', 94, 'The model file is not where the program looks' + (f': {m.group(1)}' if m else ''), 'The path is wrong, or the download step did not run.',
                        [look('ls -l <path from the message>'), note('Run the download script of the example, or give the full path with --hef-path.')], f.lines('opening file|OPEN_FILE'), forum(4537, 4658))
@@ -164,8 +179,9 @@ def timeouts(f):
         return None
     if f.has(r'Waiting for async pipeline to be ready has timed out') and f.family == '10':
         return Finding('10h-infer-timeout', 66, 'The Hailo-10H identifies itself but never finishes an inference', 'Several AI HAT+ 2 owners report this with the 5.1.1 packages, from the first frame on. No published fix when this rule was written.',
-                       [look('hailortcli logs runtime'), look('hailortcli run2 -t 5 set-net <HEF from the Model Zoo tag of your version>'), note('Cut the power for 30 seconds. Check PCIe gen 3 and the 27 W supply. Same result: report it with the runtime log.')],
-                       f.lines('timed out|TIMEOUT'), forum(18868), 'known')
+                       [look('hailortcli logs runtime'), look('hailortcli run2 -t 5 set-net <HEF from the Model Zoo tag of your version>'), note('Cut the power for 30 seconds. Check PCIe gen 3 and the 27 W supply.'),
+                        note(f'Another user with 5.1.1 and the same kernel moved driver, firmware, HailoRT and HEF together to 5.5.0 from {DEVZONE}, and a model with a large input then worked.')],
+                       f.lines('timed out|TIMEOUT'), forum(18868, 20038), 'known')
     return Finding('timeout', 50, 'The chip stopped answering during inference', 'A timeout is only the symptom. A loose PCIe cable, mixed versions, or a program that does not read all outputs give the same message.',
                    [look('hailortcli run <model.hef>   # the chip without your program'), look('sudo dmesg | grep -i -E "hailo|pcie|AER" | tail -40')], f.lines('TIMEOUT|timed out'), forum(12961, 737))
 
@@ -196,7 +212,7 @@ def pipeline_fps(f):
 
 @rule
 def multisource(f):
-    if f.has(r'multi-?source|two (?:video|camera|stream)|multiple (?:camera|stream|video)') and f.has(r'freez|jitter|stall|stuck') and 'rpi' in f.systems:
+    if f.has(r'multi-?source|two (?:video|camera|stream)|multiple (?:camera|stream|video)') and f.has(r'freez|jitter|stall|stuck') and 'rpi' in f.systems and not stalls_after_hours(f):
         return Finding('pi-overload', 66, 'The Raspberry Pi is too slow for this pipeline, not the Hailo chip', 'Decoding, scaling and drawing several streams run on the CPU. Hailo confirmed the limit for the multisource example on the Pi 5.',
                        [look('top -H   # look for gst threads near 100 %'), note('Lower resolution or frame rate at the source, drop frames with a leaky queue, and draw only one window.')], f.lines('freez|jitter|fps'), forum(18370) + [APPS_ISSUES + '114'], 'limit')
     return None

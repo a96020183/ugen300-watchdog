@@ -60,7 +60,7 @@ def install_guide(f):
         return None
     ev = f.lines('install')
     board = f.has(r'rk3588|rockchip|orange ?pi|radxa|nxp|imx8')
-    steps = [note(f'No .deb for your board or kernel? Build the driver from {DRIVERS} (Hailo-8: branch hailo8, Hailo-10H: branch master) against the kernel headers of the board: cd linux/pcie && make all && sudo make install.')] if board else []
+    steps = [note(f'No .deb for your board or kernel? Build the driver from {DRIVERS} (Hailo-8: branch hailo8, Hailo-10H: branch master) against the kernel headers of the board:'), change('cd linux/pcie && make all && sudo make install')] if board else []
     return Finding('manual-install', 64, 'Outside Raspberry Pi OS you install the parts yourself, all with the same version', 'The package hailo-all only exists on Raspberry Pi OS. Ubuntu, also on a Raspberry Pi, takes the .deb files from the Developer Zone.',
                    reinstall(f) + steps + [look('hailortcli fw-control identify')], ev, forum(16714, 124), 'limit')
 
@@ -141,12 +141,12 @@ def model_zoo_numbers(f):
 def examples_setup(f):
     if f.has(r"Hailo python package not found|make sure you'?re in the Hailo virtual environment"):
         return Finding('venv', 86, 'The Hailo environment is not active in this terminal', 'The installer looks for the Hailo Python packages, and this Python does not have them.',
-                       [change('source setup_env.sh   # in the hailo-apps folder, in every new terminal'), look('/usr/bin/python3 -c "import hailo_platform, hailo"'), note(f'Own project: python3 -m venv --system-site-packages <venv>, activate it, then pip install the package from {APPS}.')], f.lines('virtual environment|not found'), forum(12979))
+                       [change('source setup_env.sh   # in the hailo-apps folder, in every new terminal'), look('/usr/bin/python3 -c "import hailo_platform, hailo"'), note(f'Your own project instead? Make a virtual environment that sees the system packages, activate it, and install the package from {APPS} in it:'), change('python3 -m venv --system-site-packages <new venv>')], f.lines('virtual environment|not found'), forum(12979))
     if f.has(r'is not an NMS type|undefined symbol: \w+|Could not load lib \S*(?:lib\w+\.so)|cannot open shared object file[^\n]*post') and f.has(r'gst|tappas|post_?process|hailo-rpi5-examples|basic_pipelines|detection\.py|libgsthailo'):
         return Finding('examples-too-old', 78, 'The post-processing library does not fit the installed Hailo version', 'The .so files that read the model output are built for one TAPPAS and HailoRT version. After an update, or when the build step failed, they are old or missing.',
-                       [look('dpkg -l | grep -i -E "hailort|tappas"'), note(f'hailo-rpi5-examples and the old TAPPAS apps are no longer updated. Use the newest {APPS} and run sudo ./install.sh.'), note('Your own post-processing .so: compile it again after every update.')], f.lines('NMS type|undefined symbol|Could not load|shared object'), forum(8361, 2724))
+                       [look('dpkg -l | grep -i -E "hailort|tappas"'), note(f'hailo-rpi5-examples and the old TAPPAS apps are no longer updated. Get the newest {APPS} and run its installer:'), change('sudo ./install.sh'), note('Your own post-processing .so: compile it again after every update.')], f.lines('NMS type|undefined symbol|Could not load|shared object'), forum(8361, 2724))
     if f.has(r'hailo-rpi5-examples') and f.has(r'error:[^\n]*(?:shared_ptr|HailoTensor|vstream_info)|vstream_info[^\n]{0,30}missing|compile_postprocess[^\n]*(?:fail|error)'):
-        return Finding('examples-too-old', 85, 'hailo-rpi5-examples does not compile against the current TAPPAS', 'The repository is marked as outdated by Hailo.', [note(f'Use {APPS} instead: clone it and run sudo ./install.sh.')], f.lines('error:|vstream_info'), forum(18394) + ['https://github.com/hailo-ai/hailo-rpi5-examples'])
+        return Finding('examples-too-old', 85, 'hailo-rpi5-examples does not compile against the current TAPPAS', 'The repository is marked as outdated by Hailo.', [note(f'Use {APPS} instead: clone it and run its installer.'), change('sudo ./install.sh')], f.lines('error:|vstream_info'), forum(18394) + ['https://github.com/hailo-ai/hailo-rpi5-examples'])
     return None
 
 

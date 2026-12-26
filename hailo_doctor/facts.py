@@ -2,7 +2,7 @@
 import re
 from dataclasses import dataclass, field
 
-from .codes import STATUS
+from .codes import NUMBER
 
 _TRANS = str.maketrans({'“': '"', '”': '"', '„': '"', '‘': "'", '’': "'", '‛': "'", '–': '-', '—': '-', '−': '-', '‑': '-',
                         '\u00ad': '-', '\u200b': '', '\ufeff': '', '\u00a0': ' ', '…': '...'})
@@ -14,7 +14,14 @@ V = r'(\d+\.\d+(?:\.\d+)?)'
 _CODE = re.compile(r'^[ \t]*(?:print|exit|sys\.exit|raise|log(?:ging|ger)?\.\w+|parser\.add_argument|std::c(?:out|err)|f?printf|echo)\b *(?:\(|<<|\w+\(|["\'])[^\n]*$', re.M)
 
 
+_HAILO_LINE = re.compile(r'hailo|\bhef\b|\.hef|CHECK_|v(?:device|stream|dma)|network.?group|infer', re.I)
+MAX_TEXT, MAX_LINE = 2_000_000, 2_000
+
+
 def clean(text):
+    if len(text) > MAX_TEXT:
+        text = text[:MAX_TEXT // 2] + '\n[...]\n' + text[-MAX_TEXT // 2:]
+    text = re.sub(r'([^\n]{%d})(?=[^\n])' % MAX_LINE, r'\1\n', text)       # the rules need seconds for a line of 100,000 characters
     text = re.sub(r'[^\n]*hypervisor \(qemu\) binaries[^\n]*', '', text)     # needrestart prints this on every Raspberry Pi
     text = _CODE.sub('', _ANSI.sub('', text.translate(_TRANS)).replace('\r\n', '\n'))
     return text.replace('\\_', '_').replace('\\[', '[').replace('\\]', ']')
@@ -40,6 +47,7 @@ class Facts:
     systems: set = field(default_factory=set)          # rpi windows wsl jetson docker proxmox ubuntu debian ...
     python: str = None
     status: list = field(default_factory=list)         # HailoRT status codes, in order of appearance
+    names: dict = field(default_factory=dict)          # code: the name that stands in the text, or None
     lspci_ran: bool = False
     lspci_hailo: bool = None    # None = no lspci output in the text
 
@@ -160,11 +168,14 @@ def parse(text):
     for name, n in re.findall(r'\b(HAILO_[A-Z0-9_]+)\s*\((\d{1,2})\)', t):
         codes.setdefault(int(n), name)
     for name in re.findall(r'\b(HAILO_[A-Z0-9_]{4,})\b', t):
-        if name in STATUS.values():
-            codes.setdefault(next(k for k, v in STATUS.items() if v == name), name)
-    for n in re.findall(r'(?:failed with status|status ?code|failed with error|HailoRTStatusException)\W{0,4}(\d{1,2})\b', t):
-        codes.setdefault(int(n), STATUS.get(int(n), 'unknown'))
-    f.status = [k for k in codes if k]
+        if name in NUMBER:
+            codes.setdefault(NUMBER[name], name)
+    for line in t.split('\n'):
+        if _HAILO_LINE.search(line):         # other programs fail with numbers too
+            for n in re.findall(r'(?:failed with status|status ?code|failed with error|HailoRTStatusException)\W{0,4}(\d{1,2})\b', line):
+                codes.setdefault(int(n), None)
+    f.names = {k: v for k, v in codes.items() if k}
+    f.status = list(f.names)
     # lspci: only trust "no Hailo" when lspci output is really in the text.
     if re.search(r'^\s*(?:[0-9a-f]{4}:)?[0-9a-f]{2}:[0-9a-f]{2}\.\d\s+\S', t, re.M | re.I):
         f.lspci_ran = True

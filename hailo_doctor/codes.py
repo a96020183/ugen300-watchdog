@@ -101,4 +101,17 @@ MEANING = {
     97: ('HAILO_DEVICE_TEMPORARILY_UNAVAILABLE', 'Device is temporarily unavailable, try again later'),
     98: ('HAILO_LIBUSB_FAILURE', 'libusb operation failed'),
 }
+# HailoRT 4.x (Hailo-8/8L), checked at v4.23.0: two codes differ, and 94 to 98 do not exist.
+MEANING_4 = {**{n: x for n, x in MEANING.items() if n < 94},
+             43: ('HAILO_CONTROL_RESPONSE_MD5_MISMATCH', 'MD5 of control response does not match expected MD5'),
+             81: ('HAILO_OUT_OF_HOST_CMA_MEMORY', 'Cannot allocate more CMA memory at host')}
 STATUS = {n: name for n, (name, _) in MEANING.items()}
+NUMBER = {name: n for table in (MEANING_4, MEANING) for n, (name, _) in table.items()}
+
+
+def explain(n, name=None, major=None):
+    """(name, meaning) of a code. The same number can mean something else in 4.x and 5.x, so a name in the text decides."""
+    for table in (MEANING_4, MEANING) if major == 4 else (MEANING, MEANING_4):
+        if n in table and name in (None, table[n][0]):
+            return table[n]
+    return None

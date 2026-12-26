@@ -1,0 +1,38 @@
+# Changelog
+
+Versions follow [semantic versioning](https://semver.org/). Before 1.0, a minor version may change the interface.
+
+## 0.3.0 (not released yet)
+
+### Added
+
+- `hailo-doctor`: checks the device, the driver, the library, the firmware and the Python package on this computer, and says whether they fit together. It only reads.
+- `hailo-doctor --run <command>`: runs your command and writes one report with the command, its output, the model file, the new lines in HailoRT's log and the versions.
+- `hailo-doctor --text <file>`: explains output that somebody pasted. Works without a chip.
+- `hailo-doctor --report`: the same report without running anything. Names, addresses, serial numbers and passwords are removed as far as they are recognised.
+- A skill for coding assistants in `skills/hailo-doctor`.
+- `Supervisor(None, ...)`: the app starts on the CPU and opens the chip in the background, also when the device is not plugged in.
+- `CannotSend`: raised when an argument cannot be sent to the child process. It no longer counts as a fault of the chip.
+
+### Fixed
+
+- A child that does not read could block the caller without a limit when a large input was sent. Sending now counts against the budget.
+- After an interrupted call, the next call could receive the answer to the old one. Answers are now matched by number.
+- A child that cannot be killed no longer blocks the end of your program, and no second process is started while it holds the device.
+- Ctrl+C no longer kills the child in the middle of a call.
+- A call that finds the device busy, and an input that both the chip and the CPU refuse, no longer lead to a restart.
+- A CPU spare that failed to load is tried again, and the error says why it failed.
+- One bad temperature reading no longer ends the heartbeat.
+
+## 0.2.0 (2026-12-21)
+
+### Added
+
+- `health()['wedged']` and `on_wedged`: tell a person when restarting the child does not bring the chip back.
+- `tools/real_device_check.py`: checks the package on a real chip and writes a JSON report.
+- Tests in CI on Linux x86-64, Linux arm64 and Windows, with Python 3.9 and 3.13.
+- Apache-2.0 licence and pip packaging.
+
+## 0.1.0 (2026-11-29)
+
+- First version: the chip runs in a child process, a stuck call kills the child, the CPU answers meanwhile. Hedging, heartbeat and heat offload.

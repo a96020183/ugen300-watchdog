@@ -1,20 +1,25 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "ugen300-watchdog"
 version = "0.3.0"
-description = "Keep an app answering when an ASUS UGen300 (Hailo-10H) hangs, gets unplugged or runs hot"
+description = "Find out why a Hailo AI chip (Hailo-8, Hailo-10H, ASUS UGen300) does not work, and keep an app answering while it hangs. Unofficial."
 readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 authors = [{ name = "a96020183" }]
-keywords = ["hailo", "hailo-10h", "ugen300", "hailort", "watchdog", "edge-ai"]
+keywords = ["hailo", "hailo-8", "hailo-10h", "ugen300", "hailort", "raspberry-pi", "diagnostics", "watchdog", "edge-ai"]
 classifiers = [
     "Development Status :: 3 - Alpha",
-    "License :: OSI Approved :: Apache Software License",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
+    "Topic :: System :: Hardware",
 ]
 
 [project.scripts]
@@ -23,6 +28,7 @@ hailo-doctor = "hailo_doctor.__main__:main"
 [project.urls]
 Source = "https://github.com/a96020183/ugen300-watchdog"
 Issues = "https://github.com/a96020183/ugen300-watchdog/issues"
+Changelog = "https://github.com/a96020183/ugen300-watchdog/blob/main/CHANGELOG.md"
 
 [tool.setuptools]
 packages = ["ugen300_watchdog", "hailo_doctor"]

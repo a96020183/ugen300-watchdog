@@ -1,30 +1,44 @@
 """Rules for the text that collect.py writes. They only look at its own headings and sentences."""
 import re
 
-from .base import DEVZONE, Finding, change, look, note, reinstall, rule
+from .base import DEVZONE, Finding, change, look, note, on_windows, reinstall, rule
+from .facts import ver
 
 
 def _live(f):
     return f.has(r'^== system$')
 
 
+def _usb(f):
+    return f.has(r'0b05:1d6f|VID_0B05&PID_1D6F')
+
+
+def _seen(f):
+    """Something shows that the chip is connected. lspci is missing on small systems and in containers."""
+    return _usb(f) or f.lspci_hailo or f.has(r'VEN_1E60|1e60:|^== PCIe link$|_pci: [^\n]*\(loaded\)$') or f.firmware
+
+
 @rule
 def nothing_here(f):
     if not _live(f):
         return None
-    usb = f.has(r'0b05:1d6f|VID_0B05&PID_1D6F')
-    seen = usb or f.lspci_hailo or f.has(r'VEN_1E60|1e60:')
-    tool = not f.has('hailortcli is not installed')
+    seen = _seen(f)
+    tool = not f.has('hailortcli was not found') or 'hailort' in f.packages or 'h10-hailort' in f.packages or f.has(r'^hailo_platform \d')
     if not seen and not tool:
         return Finding('nothing-found', 97, 'This computer sees no Hailo device, and HailoRT is not installed', 'Start with the device: without it the software has nothing to talk to.',
-                       [note('Shut down, connect the module or stick, and run hailo-doctor again. A UGen300 needs a USB-C port with 3 A.'), look('lspci -nn | grep 1e60; lsusb | grep 0b05:1d6f   # Linux')], f.lines('no Hailo device|not installed'))
+                       [note('Shut down, connect the module or stick, and run hailo-doctor again. A UGen300 needs a USB-C port with 3 A.'),
+                        look('Get-PnpDevice -PresentOnly | Where-Object InstanceId -match "VEN_1E60|VID_0B05&PID_1D6F"' if on_windows(f) else 'lspci -nn | grep 1e60; lsusb | grep 0b05:1d6f')],
+                       f.lines('no Hailo device|hailortcli was not found'))
     if seen and not tool:
         return Finding('hailort-missing', 96, 'The device is there, but HailoRT is not installed', 'The chip needs a driver and the HailoRT library before any program can use it.',
-                       reinstall(f) if not usb else [note(f'UGen300: install HailoRT 5.x and the package hailort-usb-driver with the same version, from {DEVZONE}.')], f.lines('0b05:1d6f|VID_0B05|1e60|not installed'))
-    if not seen and f.has('^no Hailo device in Device Manager'):
-        return Finding('device-gone', 95, 'HailoRT is installed, but Windows sees no Hailo device', 'The software cannot be the reason: the device does not even show up in Device Manager.',
+                       reinstall(f) if not _usb(f) or on_windows(f) else [note(f'UGen300: install HailoRT 5.x and the package hailort-usb-driver with the same version, from {DEVZONE}.')],
+                       f.lines('0b05:1d6f|VID_0B05|1e60|hailortcli was not found'))
+    windows, stick = f.has('^no Hailo device in Device Manager'), 'hailort-usb-driver' in f.packages
+    if not seen and (windows or stick and f.lspci_hailo is not True):
+        return Finding('device-gone', 95, 'HailoRT is installed, but ' + ('Windows' if windows else 'this computer') + ' sees no Hailo device', 'The software cannot be the reason: the device does not even show up in ' + ('Device Manager.' if windows else 'lsusb.'),
                        [note('Unplug the device, wait 10 seconds and plug it in again, straight into the computer and not through a hub. A UGen300 needs a USB-C port with 3 A.'),
-                        note('Still nothing? Try the other end of the cable, another cable and another port. An M.2 card: shut down before you touch it.'), look('hailortcli scan')], f.lines('no Hailo device|devices? not found'))
+                        note('Still nothing? Try the other end of the cable, another cable and another port. An M.2 card: shut down before you touch it.'), look('hailortcli scan')],
+                       f.lines('no Hailo device|devices? not found|hailort-usb-driver'))
     return None
 
 
@@ -35,16 +49,34 @@ def driver_missing_for_kernel(f):
     if f.has('^no Hailo driver is built for this kernel'):
         return Finding('driver-not-loaded', 95, f'There is no Hailo driver for the running kernel {f.kernel or ""}'.strip(), 'The driver is compiled for one kernel version. After a kernel update it has to be built again, which dkms does by itself when the kernel headers are installed.',
                        [look('dkms status; ls /lib/modules')] + reinstall(f), f.lines('no Hailo driver'), ['https://community.hailo.ai/t/18278'])
+    module = {'8': 'hailo_pci', '10': 'hailo1x_pci'}.get(f.family, '<hailo_pci for Hailo-8, hailo1x_pci for Hailo-10H>')
     return Finding('driver-not-loaded', 92, 'The Hailo driver exists for this kernel but is not loaded', 'Either loading failed, or it was never tried since the last start.',
-                   [change('sudo modprobe hailo_pci   # Hailo-10H: hailo1x_pci'), look('sudo dmesg | grep -i hailo | tail -30')], f.lines('no Hailo driver'), ['https://community.hailo.ai/t/564'])
+                   [change('sudo modprobe ' + module), look('sudo dmesg | grep -i hailo | tail -30')], f.lines('no Hailo driver'), ['https://community.hailo.ai/t/564'])
 
 
 @rule
 def chip_hangs(f):
     if _live(f) and f.has(r'^== hailortcli (?:fw-control identify|scan)\n\(no answer within'):
-        return Finding('chip-hangs', 88, 'The chip does not answer at all, not even to the question what it is', 'The call was stopped after 15 seconds. A restart of your program cannot help: the chip itself has to start again.',
-                       [change('sudo poweroff   # UGen300: unplug the stick instead'), note('Take the power away for 30 seconds, then start and run hailo-doctor again.'), look('sudo dmesg | grep -i hailo | tail -30'),
-                        note('It comes back regularly? The package ugen300_watchdog in this repository keeps your app answering meanwhile.')], f.lines('no answer within'), ['https://community.hailo.ai/t/19012'])
+        off = [note('Unplug the stick, wait 10 seconds and plug it in again.')] if _usb(f) else [change('sudo poweroff'), note('Take the power away for 30 seconds, then start and run hailo-doctor again.')]
+        return Finding('chip-hangs', 92, 'The chip does not answer at all, not even to the question what it is', 'The call was stopped after 15 seconds. A restart of your program cannot help: the chip itself has to start again.',
+                       off + [look('sudo dmesg | grep -i hailo | tail -30'),
+                              note('It comes back regularly? The package ugen300_watchdog in this repository keeps your app answering meanwhile.')], f.lines('no answer within'), ['https://community.hailo.ai/t/19012'])
+    return None
+
+
+@rule
+def firmware_differs(f):
+    if _live(f) and f.firmware and f.library and ver(f.firmware)[:2] != ver(f.library)[:2]:
+        return Finding('firmware-mismatch', 71, f'The firmware on the chip is {f.firmware} and HailoRT is {f.library}', 'The driver loads the firmware when the chip starts. After an upgrade the old one keeps running until the power was off once.',
+                       [change('sudo poweroff'), note('Unplug the power for 30 seconds, then start again.'), look('ls -l /lib/firmware/hailo; hailortcli fw-control identify')], f.lines(r'Firmware Version|HailoRT-CLI version'))
+    return None
+
+
+@rule
+def binding_not_seen(f):
+    if _live(f) and f.has('^hailo_platform is not visible to'):
+        return Finding('binding-not-seen', 30, 'hailo_platform is not visible to this Python', 'That only matters for Python programs that import it. A virtual environment does not see the system packages by itself.',
+                       [change('python3 -m venv --system-site-packages <new venv>') if not on_windows(f) else note(f'Install the wheel that has the same version as HailoRT and matches your Python version, from {DEVZONE}')], f.lines('is not visible to'))
     return None
 
 

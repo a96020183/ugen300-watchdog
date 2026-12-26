@@ -15,7 +15,7 @@ def installer_rights(f):
 def command_from_venv(f):
     m = f.has(r'(hailo-[a-z-]+|hailo_[a-z_]+)\W{0,3}(?:: )?command not found')
     if m and not m.group(1).startswith('hailo-ollama'):
-        return Finding('venv', 86, f'{m.group(1)} only exists inside the Hailo environment', 'The hailo-apps commands are installed into the virtual environment.', [change('source setup_env.sh   # in the hailo-apps folder, in every new terminal'), note('Not there after that: run sudo ./install.sh again and read the first error.')],
+        return Finding('venv', 86, f'{m.group(1)} only exists inside the Hailo environment', 'The hailo-apps commands are installed into the virtual environment.', [change('source setup_env.sh   # in the hailo-apps folder, in every new terminal'), note('Not there after that? Run the installer again and read the first error:'), change('sudo ./install.sh')],
                        f.lines('command not found'), forum(17011))
     return None
 
@@ -79,7 +79,7 @@ def hailonet_is_hailort(f):
 def postprocess_so(f):
     if f.has(r'lib(?:yolo|\w+_post|\w+postprocess)\w*\.so\W{0,3}[^\n]{0,30}(?:not found|cannot open|No such file)|(?:not found|cannot open|No such file)[^\n]{0,60}lib(?:yolo|\w+_post)\w*\.so'):
         return Finding('examples-too-old', 89, 'The post-processing library of the example was not built or installed', 'TAPPAS and hailo-apps compile these .so files during their own installation. Names and folders changed between versions.',
-                       [look("find / -name 'libyolo_hailortpp*' 2>/dev/null"), note(f'Use the newest {APPS} and run sudo ./install.sh, which downloads the models and builds the libraries.'), change('hailo-compile-postprocess   # inside its environment: repeats only this part')], f.lines(r'\.so'), forum(8181))
+                       [look("find / -name 'libyolo_hailortpp*' 2>/dev/null"), note(f'Get the newest {APPS}. Its installer downloads the models and builds the libraries:'), change('sudo ./install.sh'), change('hailo-compile-postprocess   # inside its environment: repeats only this part')], f.lines(r'\.so'), forum(8181))
     return None
 
 
@@ -113,7 +113,7 @@ def lanes(f):
 def examples_old_packages(f):
     if f.has(r'hailo-rpi5-examples|basic_pipelines') and f.has(r'std::bad_alloc|update|upgrad') and f.has(r'bad_alloc') or (f.has(r'compute_buffer_size|bad_function_call') and f.has('after')):
         return Finding('examples-too-old', 72, 'After the update the examples still use libraries built for the older Hailo version', 'The post-processing code and the model files have to match the new packages.',
-                       [look('dpkg -l | grep -i hailo'), note(f'Fresh copy of {APPS}, then sudo ./install.sh. It builds the libraries and downloads matching models.')], f.lines('bad_alloc|updat'), forum(15048))
+                       [look('dpkg -l | grep -i hailo'), note(f'Get a fresh copy of {APPS}. Its installer builds the libraries and downloads matching models:'), change('sudo ./install.sh')], f.lines('bad_alloc|updat'), forum(15048))
     return None
 
 
@@ -124,7 +124,7 @@ def not_on_pypi(f):
     if f.has(r'No matching distribution found for (?:hailo[_-]?platform|hailort|pyhailort|hailo)\b|pip3? install (?:hailo[_-]platform|hailort|pyhailort)\s*$'):
         return Finding('not-on-pypi', 90, 'The Hailo Python package is not on PyPI, so pip cannot find it by name', 'It is called hailort as a file and hailo_platform when you import it.',
                        [change('sudo apt install python3-hailort   # Raspberry Pi OS; Hailo-10H: python3-h10-hailort')] if 'rpi' in f.systems else
-                       [note(f'Download the wheel that matches your HailoRT version, Python version and processor from {DEVZONE}, then: pip install hailort-<version>-cp3xx-cp3xx-linux_<arch>.whl')], f.lines('matching distribution|pip'), forum(14166))
+                       [note(f'Download the wheel that matches your HailoRT version, Python version and processor from {DEVZONE}, then:'), change('pip install hailort-<version>-cp3xx-cp3xx-linux_<arch>.whl')], f.lines('matching distribution|pip'), forum(14166))
     return None
 
 

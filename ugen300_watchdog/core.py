@@ -2,7 +2,10 @@
 import importlib
 import itertools
 import multiprocessing as mp
+import multiprocessing.connection
+import multiprocessing.process
 import os
+import signal
 import sys
 import threading
 import time
@@ -27,6 +30,10 @@ class ChipCallError(RuntimeError):
 
 class ChipBusy(TimeoutError):
     """Another call holds the one call slot."""
+
+
+class CannotSend(TypeError):
+    """The arguments cannot be sent to another process (not picklable). Says nothing about the chip."""
 
 
 class SupervisorSwitching(RuntimeError):
@@ -55,6 +62,12 @@ def read_thermal(obj):
     return out
 
 
+def _pack(message):
+    """The message as bytes. The view that dumps() returns would keep its buffer open, and Python 3.14 complains about that when it cleans up."""
+    with mp.reduction.ForkingPickler.dumps(message) as view:
+        return bytes(view)
+
+
 def _build(factory, kwargs):
     mod, fn = factory.split(':')
     return getattr(importlib.import_module(mod), fn)(**kwargs)
@@ -62,6 +75,7 @@ def _build(factory, kwargs):
 
 def _serve(conn, factory, kwargs):
     """Child process: build the chip object once, then answer one request at a time."""
+    signal.signal(signal.SIGINT, signal.SIG_IGN)        # Ctrl+C reaches the whole console; the main process decides what happens to the chip
     try:
         obj = _build(factory, kwargs)
     except BaseException as exc:
@@ -108,22 +122,25 @@ class ChipProcess:
         self.wait_s = {'__thermal__': 1.0, **(wait_s or {})}
         self.slot = threading.Lock()
         self.ids = itertools.count(1)
+        self._behind = 0.0      # until then the child may still work on a call whose caller was interrupted
         self.dead, self.why_dead, self.unkillable = False, None, False
         self.calls, self.last_call = 0, 0.0
         t0 = time.monotonic()
         self.proc.start()
         child.close()
-        if not self.conn.poll(start_budget_s):
+        if not mp.connection.wait([self.conn, self.proc.sentinel], start_budget_s):
             self._kill(f'start-up gave no answer in {start_budget_s:.0f} s')
-            raise ChipHung(self.why_dead)
+            raise self._stuck(ChipHung(self.why_dead))
         try:
+            if not self.conn.poll(0.5):     # Windows: a child that ends before it opened its side leaves the pipe open
+                raise EOFError(f'exit code {self.proc.exitcode}, its own error is above')
             kind, info = self.conn.recv()
         except (EOFError, OSError) as exc:
             self._kill('child ended during start-up')
-            raise ChipGone(f'child ended during start-up: {exc!r}') from None
+            raise self._stuck(ChipGone(f'child ended during start-up: {exc!r}. Is the code that starts it under if __name__ == "__main__": ?')) from None
         if kind != 'ready':
             self._kill(f'start-up failed: {info}')
-            raise RuntimeError(f'chip start-up failed: {info}')
+            raise self._stuck(RuntimeError(f'chip start-up failed: {info}'))
         self.info = {**info, 'start_s': round(time.monotonic() - t0, 1)}
 
     def _kill(self, why):
@@ -133,8 +150,21 @@ class ChipProcess:
             self.proc.kill()
             self.proc.join(5)
             self.unkillable = self.proc.is_alive()  # Linux: stuck inside a driver call, holds the device until a reboot
+            if self.unkillable:
+                mp.process._children.discard(self.proc)     # otherwise multiprocessing waits for it for ever when the app ends
         except Exception:
             pass
+
+    def _stuck(self, exc):
+        """Tell the supervisor about a process that kill does not end."""
+        exc.stuck = self.proc if self.unkillable else None
+        return exc
+
+    def _send(self, buf):
+        try:
+            self.conn.send_bytes(buf)
+        except OSError:
+            pass        # the child is gone, the caller sees it in poll()
 
     def call(self, method, *args, **kw):
         if self.dead:
@@ -147,12 +177,21 @@ class ChipProcess:
             if self.dead:
                 raise ChipGone(f'chip process gone ({self.why_dead})')
             budget = self.budgets.get(method, self.default_budget_s)
+            cid, got = next(self.ids), None
             try:
-                self.conn.send((next(self.ids), method, args, kw))
-                if not self.conn.poll(budget):
-                    self._kill(f'{method} gave no answer in {budget:.1f} s')
-                    raise ChipHung(self.why_dead)
-                _, ok, out = self.conn.recv()
+                buf = _pack((cid, method, args, kw))
+            except Exception as exc:
+                raise CannotSend(f'{method}: {exc}') from exc
+            try:
+                # A thread, because a child that does not read would block us here without a limit.
+                threading.Thread(target=self._send, args=(buf,), name='chip-send', daemon=True).start()
+                self._behind = end = max(time.monotonic(), self._behind) + budget
+                while got != cid:       # an older id is the answer to a call whose caller was interrupted
+                    if not self.conn.poll(max(0.0, end - time.monotonic())):
+                        self._kill(f'{method} gave no answer in {budget:.1f} s')
+                        raise ChipHung(self.why_dead)
+                    got, ok, out = self.conn.recv()
+                self._behind = 0.0
             except (EOFError, BrokenPipeError, ConnectionError, OSError) as exc:
                 self._kill(f'child ended during {method}: {exc!r}')
                 raise ChipGone(f'chip process ended ({exc!r})') from None
@@ -175,9 +214,10 @@ class ChipProcess:
         got = self.slot.acquire(timeout=self.release_s)
         try:
             try:
-                self.conn.send((0, '__release__', (), {}))
-                if self.conn.poll(self.release_s):
-                    self.conn.recv()
+                threading.Thread(target=self._send, args=(_pack((0, '__release__', (), {})),), daemon=True).start()
+                end = time.monotonic() + self.release_s
+                while self.conn.poll(max(0.0, end - time.monotonic())) and self.conn.recv()[0] != 'released':
+                    pass
                 self.proc.join(5)
             except Exception:
                 pass
@@ -191,6 +231,7 @@ class ChipProcess:
 
 class Supervisor:
     """Chip first, CPU spare second, and back to the chip after a restart.
+    primary: a ChipProcess, or None to start on the CPU and open the chip in the background (the app also starts without the device).
     make_spare() builds the CPU object (same method names). remake() builds a new ChipProcess.
     hedge_s {method: s}: past this the CPU answers the same input while the chip finishes (needs a warm spare).
     offload: methods that go to the CPU while Watch says the chip is hot.
@@ -213,22 +254,30 @@ class Supervisor:
         self.recoveries, self.last_failure, self.last_recovery_s, self.failures_at = 0, None, None, []
         self._lock = threading.Lock()
         self._loader = self._remaker = None
+        self._loaded_at = 0.0
         self._released = False
-        if prewarm:
+        if prewarm or primary is None:
             self._load_spare_async()
+        if primary is None:
+            self.primary_failed = True
+            if remake is not None:
+                self._start_remaker(None)
 
     def _load_spare_async(self):
+        """Start loading the CPU spare, or try again some time after it failed."""
         with self._lock:
-            if self._loader is None:
+            if self.spare is None and (self._loader is None or not self._loader.is_alive() and time.monotonic() - self._loaded_at > self.retry_s):
                 self._loader = threading.Thread(target=self._load_spare, name='cpu-spare', daemon=True)
                 self._loader.start()
             return self._loader
 
     def _load_spare(self):
         try:
-            self.spare = self.make_spare()
+            self.spare, self.spare_error = self.make_spare(), None
         except Exception as exc:
-            self.spare_error = repr(exc)
+            self.spare_error = repr(exc)[:200]
+            print(f'ugen300-watchdog: the CPU spare does not load: {exc!r}', file=sys.stderr, flush=True)
+        self._loaded_at = time.monotonic()
 
     def primary_down(self, exc):
         with self._lock:
@@ -238,22 +287,31 @@ class Supervisor:
             self.last_failure = (time.strftime('%H:%M:%S'), repr(exc)[:200])
             now = time.monotonic()
             self.failures_at = [t for t in self.failures_at if now - t < self.restart_window_s] + [now]
-        try:
-            self.primary.release()
-        except Exception:
-            pass
+        old = self.primary
         self._load_spare_async()
         if self.remake is None or self._released:
+            threading.Thread(target=self._drop, args=(old,), daemon=True).start()
             return
         if len(self.failures_at) > self.max_restarts:
             self.gave_up = True
             print(f'ugen300-watchdog: {len(self.failures_at)} failures in {self.restart_window_s:.0f} s, staying on the CPU',
                   file=sys.stderr, flush=True)
+            threading.Thread(target=self._drop, args=(old,), daemon=True).start()
             return
-        with self._lock:
-            if self._remaker is None or not self._remaker.is_alive():
-                self._remaker = threading.Thread(target=self._remake_loop, name='chip-restart', daemon=True)
-                self._remaker.start()
+        self._start_remaker(old)
+
+    def _start_remaker(self, old):
+        # primary_failed lets only one failure through, so there is never a second loop at work.
+        self._remaker = threading.Thread(target=self._remake_loop, args=(old,), name='chip-restart', daemon=True)
+        self._remaker.start()
+
+    @staticmethod
+    def _drop(chip):
+        """Release in a thread of its own: it can take seconds, and the caller is waiting for the answer of the CPU."""
+        try:
+            chip.release()
+        except Exception:
+            pass
 
     def _mark_wedged(self, why):
         if self.wedged:
@@ -267,14 +325,21 @@ class Supervisor:
             except Exception as exc:
                 print(f'ugen300-watchdog: on_wedged failed: {exc!r}', file=sys.stderr, flush=True)
 
-    def _remake_loop(self):
+    def _remake_loop(self, old):
         t0 = time.monotonic()
-        if getattr(self.primary, 'unkillable', False):
-            self._mark_wedged('the old child cannot be killed')
+        if old is not None:
+            self._drop(old)
+        stuck = [old.proc] if getattr(old, 'unkillable', False) else []
         while not self._released:
+            stuck = [p for p in stuck if p.is_alive()]
+            if stuck:       # it still holds the device: another process could only get stuck as well
+                self._mark_wedged('the old child cannot be killed')
+                time.sleep(self.wedged_retry_s)
+                continue
             try:
                 new = self.remake()
             except Exception as exc:
+                stuck = [exc.stuck] if getattr(exc, 'stuck', None) else []
                 self.failed_restarts, self.restart_error = self.failed_restarts + 1, repr(exc)[:200]
                 if self.failed_restarts >= self.wedged_after:
                     self._mark_wedged(f'{self.failed_restarts} failed restarts')
@@ -299,6 +364,8 @@ class Supervisor:
             out = primary.call(method, *args, **kw)
             self.errors[method] = self.errors['busy ' + method] = 0
             return out
+        except (ChipBusy, CannotSend):      # our own calls are in the way, or a bad argument: neither says anything about the chip
+            raise
         except Exception as exc:
             if primary is not self.primary:
                 raise
@@ -323,23 +390,32 @@ class Supervisor:
         threading.Thread(target=run, name='chip-call', daemon=True).start()
         if done.wait(wait_s) and 'out' in box:
             return box['out']
-        if 'err' not in box:
-            self.hedged[method] = self.hedged.get(method, 0) + 1
+        if 'err' in box:
+            raise box['err']
+        self.hedged[method] = self.hedged.get(method, 0) + 1
         raise TimeoutError('hedged to the CPU')
 
     def call(self, method, *args, **kw):
         """The chip if it is up (and not hot, for offload methods); otherwise the CPU spare."""
+        failed = None
         if not self.primary_failed and not (self.hot and method in self.offload):
             wait_s = self.hedge_s.get(method)
             try:
                 if wait_s and self.spare is not None:
                     return self._hedged(method, wait_s, *args, **kw)
                 return self._primary_call(method, *args, **kw)
-            except Exception:
-                pass
+            except Exception as exc:
+                failed = exc
         if self.spare is None:
-            raise SupervisorSwitching('chip unavailable; CPU spare loading')
-        return getattr(self.spare, method)(*args, **kw)
+            self._load_spare_async()
+            why = f'the CPU spare does not load: {self.spare_error}' if self.spare_error else 'CPU spare loading'
+            raise SupervisorSwitching(f'chip unavailable ({failed or self.last_failure or "not opened yet"}); {why}') from failed
+        try:
+            return getattr(self.spare, method)(*args, **kw)
+        except Exception:
+            if isinstance(failed, ChipCallError):       # both refuse this input, so the input is wrong and not the chip
+                self.errors[method] = 0
+            raise
 
     def health(self):
         return {'serving': 'host CPU' if self.primary_failed else 'chip', 'gave_up': self.gave_up, 'hot': self.hot,
@@ -372,7 +448,10 @@ class Watch:
 
     def _run(self):
         while not self._stop.wait(self.every_s):
-            self.tick()
+            try:
+                self.tick()
+            except Exception as exc:        # one bad reading must not end the heartbeat
+                print(f'ugen300-watchdog: heartbeat failed: {exc!r}', file=sys.stderr, flush=True)
 
     def tick(self):
         sup = self.sup
@@ -388,6 +467,8 @@ class Watch:
             return
         except Exception as exc:
             t = {'error': repr(exc)[:200]}
+        if not isinstance(t, dict):
+            t = {'error': f'thermal() returned {t!r}'[:200]}
         self.log = (self.log + [t])[-self.keep:]
         top = t.get('max_c')
         if (top is not None and top >= self.hot_c) or t.get('throttling_on'):

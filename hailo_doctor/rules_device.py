@@ -31,6 +31,8 @@ def driver_build(f):
 @rule
 def secure_boot(f):
     key = f.has(r'Required key not available|Key was rejected by service')
+    if not key and f.has(r'_pci: [^\n]*\(loaded\)$'):
+        return None         # Secure Boot is on, and the driver is signed and running
     if key or (f.has(r'secure ?boot (?:is )?enabled|with secure ?boot|secure ?boot check|secure ?boot mode') and f.has(r'fail|error|not (?:load|install)|install[^\n]{0,30}driver')):
         return Finding('secure-boot', 90 if key else 72, 'Secure Boot refuses the Hailo driver because it is not signed', 'The driver is built on your machine, so the firmware of the PC does not trust it.',
                        [look('mokutil --sb-state'), note('Either sign the module with your own MOK key and enroll it, or turn Secure Boot off in the BIOS.')], f.lines(r'secure ?boot|key'), forum(17701))
@@ -40,13 +42,16 @@ def secure_boot(f):
 @rule
 def firmware_file_missing(f):
     if f.has(r'Failed to write file hailo/hailo8_fw\.bin|Firmware file not found|Mandatory fw file \S* not detected|Failed writing \w+ (?:FIRST_STAGE )?firmware files?\. err -2\b|failed to (?:write|load)[^\n]{0,30}hailo8_fw(?:\.[\d.]+)?\.bin'):
+        ten = f.family == '10' or f.has(r'SOC FIRST_STAGE|hailo1x')
+        mod = 'hailo1x_pci' if ten else 'hailo_pci'
         return Finding('firmware-file-missing', 93, 'The driver could not read the firmware file at the moment it loaded',
                        'The chip has no firmware of its own: the driver sends it at every start. Either the file in /lib/firmware/hailo is missing or a dead link, '
                        'or the file is fine and the driver loaded too early in the boot, before the disk with the file was ready.',
-                       [look('ls -lL /lib/firmware/hailo/'),
-                        change('sudo modprobe -r hailo_pci && sudo modprobe hailo_pci && ls /dev/hailo*'),
-                        note('/dev/hailo0 appears now? Then the file is fine and only the first load came too early. Shut down, take the power away for a few minutes and start again.'),
-                        note('File missing? hailo8_fw.bin must be a real file, or a link to an existing hailo8_fw.<version>.bin of the driver version. Install the firmware package again.')] + reinstall(f),
+                       [look('ls -lLR /lib/firmware/hailo/'),
+                        change(f'sudo modprobe -r {mod} && sudo modprobe {mod}'), look('ls /dev/hailo* /dev/h1x*'),
+                        note('A device file appears now? Then the firmware is fine and only the first load came too early. Shut down, take the power away for a few minutes and start again.'),
+                        note('File missing? Install the driver package again: it brings the firmware files of its own version.' if ten else
+                             'File missing? hailo8_fw.bin must be a real file, or a link to an existing hailo8_fw.<version>.bin of the driver version. Install the firmware package again.')] + reinstall(f),
                        f.lines(r'hailo8_fw\.bin|Firmware file not found|Mandatory fw|err -2'), forum(13051, 18116, 15783, 13261))
     return None
 
@@ -74,11 +79,19 @@ def firmware_boot(f):
 
 @rule
 def link_down_after_fw(f):
-    if f.family == '10' and f.has(r'pcie? ?link[^.\n]{0,20}(?:down|disconnect|drop|lost)') and f.has(r'Firmware (?:Batch )?loaded|SOC Firmware|after (?:the )?firmware|hailo1x: Init'):
-        return Finding('pcie-power-saving', 84, 'The board loses the PCIe link when the driver puts the Hailo-10H to sleep', 'The hailo1x driver switches the chip between the power states D0 and D3. Some host boards do not bring the link back.',
-                       [change('echo "options hailo1x_pci no_power_mode=Y" | sudo tee /etc/modprobe.d/hailo1x_pci.conf'), change('sudo reboot'), look('cat /sys/module/hailo1x_pci/parameters/no_power_mode')],
-                       f.lines(r'link'), forum(18275))
-    return None
+    down = f.has(r'pcie? ?link[^.\n]{0,20}(?:down|disconnect|drop|lost)') and f.has(r'Firmware (?:Batch )?loaded|SOC Firmware|after (?:the )?firmware|hailo1x: Init')
+    asleep = f.has(r'D3hot|D3cold|no_power_mode|D3 wake')
+    if f.family != '10' or not (down or asleep):
+        return None
+    fatal = f.has(r'DPC: containment|severity=Uncorrected|severity=Uncorrectable|Surprise Down|\bSDES\b')
+    if fatal:       # the hardware lost the link by itself: sleep is only the first suspect
+        score, title = 72, 'The PCIe link breaks right after the firmware has started; power saving is the first thing to rule out'
+    else:
+        score, title = 84, 'The board loses the PCIe link when the driver puts the Hailo-10H to sleep'
+    return Finding('pcie-power-saving', score, title, 'The hailo1x driver switches the chip between the power states D0 and D3. Some host boards and PCIe switches do not bring the link back.',
+                   [change('echo "options hailo1x_pci no_power_mode=Y" | sudo tee /etc/modprobe.d/hailo1x_pci.conf'), change('sudo reboot'), look('cat /sys/module/hailo1x_pci/parameters/no_power_mode'),
+                    note('No change? Switch ASPM off for this link (kernel parameter pcie_aspm=off), then test without the adapter or switch and in another slot.')],
+                   f.lines(r'\blink\b[^\n]*(?:down|lost|drop)|D3hot|D3cold|no_power_mode|DPC'), forum(18275, 20105))
 
 
 @rule
@@ -87,9 +100,8 @@ def virtual_machine(f):
         old = f.driver and ver(f.driver) < (4, 20, 0)
         return Finding('vm-passthrough', 78, 'The hypervisor resets the chip in a way it does not support (PCIe passthrough)',
                        'With passthrough the host sends a function-level reset (FLR).' + (f' Driver {f.driver} also fails in passthrough; 4.21 and 4.24 were reported as working.' if old else ''),
-                       ([note('Move driver and library in the guest to 4.21 or newer, both the same version.')] if old else []) +
-                       [change('echo "options vfio-pci ids=1e60:2864 disable_vfio_pci_flr=1" | sudo tee /etc/modprobe.d/vfio-hailo.conf   # on the host'),
-                        note('On Proxmox, connect the device through a pcie-root-port with hotplug=off (see the thread), or use an LXC container with /dev/hailo0 instead of a VM.')],
+                       ([note('Move driver and library in the guest to 4.21 or newer, both the same version. One user tried every setting of the host first, and only this helped.')] if old else []) +
+                       [note('On Proxmox, connect the device through a pcie-root-port with hotplug=off (the lines are in the thread), or use an LXC container with /dev/hailo0 instead of a VM.')],
                        f.lines(r'vfio|pass ?through|reset'), forum(14844, 19579))
     return None
 
@@ -104,7 +116,7 @@ def not_on_pcie(f):
                        [note('Use an M.2 PCIe slot, a PCIe card, or a USB4/Thunderbolt enclosure on a host that has it.')], f.lines('usb'), forum(5913))
     if 'rpi' in f.systems:
         fix = [change('sudo poweroff'), note('Reseat the ribbon cable at both ends: straight, fully in, locked, right way round.'), note('Check that the power LED on the HAT comes on, and use the official 27 W supply.'),
-               note('Update the bootloader with sudo rpi-eeprom-update -a. Boards that are not Raspberry Pi HATs may also need dtparam=pciex1 in /boot/firmware/config.txt.')]
+               look('sudo rpi-eeprom-update   # is there a newer bootloader?'), change('sudo rpi-eeprom-update -a'), note('Boards that are not Raspberry Pi HATs may also need dtparam=pciex1 in /boot/firmware/config.txt.')]
     else:
         fix = [change('sudo poweroff'), note('Reseat the module. Check that the slot really has PCIe lanes: many M.2 slots are SATA only, and A+E slots may be Wi-Fi only.'),
                note('Try another slot or adapter, and turn PCIe power saving (ASPM) off in the BIOS.')]

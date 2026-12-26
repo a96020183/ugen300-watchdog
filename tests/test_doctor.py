@@ -1,13 +1,19 @@
 """hailo_doctor: messages from real reports (shortened) and what the tool must say about them."""
+import ast
 import contextlib
+import getpass
+import glob
 import io
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from hailo_doctor import __main__ as cli, collect, diagnose, report, runner  # noqa: E402
@@ -104,6 +110,43 @@ class Diagnosis(unittest.TestCase):
                         self.assertIn(x.kind, ('fault', 'known', 'limit', 'harmless'))
                         self.assertTrue(all(s.kind in ('look', 'change', 'note') for s in x.steps))
 
+    def test_no_step_hides_a_changing_command_in_a_sentence(self):
+        words = re.compile(r'\bsudo\b|make install|pip install|apt install|modprobe -|install\.sh|rm -')
+        for path in glob.glob(os.path.join(os.path.dirname(collect.__file__), '*.py')):
+            with open(path, encoding='utf-8') as fh:
+                tree = ast.parse(fh.read())
+            for n in ast.walk(tree):
+                if isinstance(n, ast.Call) and getattr(n.func, 'id', '') == 'note':
+                    said = ' '.join(c.value for c in ast.walk(n) if isinstance(c, ast.Constant) and isinstance(c.value, str))
+                    self.assertIsNone(words.search(said), f'{path}:{n.lineno}')
+
+    def test_nothing_is_deleted_from_the_kernel(self):
+        x = diagnose('1e60:45c4\nDriver version (4.23.0) is different from library version (5.3.0)').best
+        text = '\n'.join(s.text for s in x.steps)
+        self.assertNotIn('-delete', text)
+        self.assertIn('mv --backup=numbered', text)
+
+    def test_same_number_other_meaning_in_version_4(self):
+        for text, name in (('HailoRT-CLI version 4.23.0\nhailo failed with status 81', 'HAILO_OUT_OF_HOST_CMA_MEMORY'),
+                           ('HailoRT-CLI version 5.5.0\nhailo failed with status 81', 'HAILO_RESOURCE_EXHAUSTED'),
+                           ('HailoRT-CLI version 5.5.0\nHAILO_OUT_OF_HOST_CMA_MEMORY(81)', 'HAILO_OUT_OF_HOST_CMA_MEMORY')):
+            self.assertEqual([c[1] for c in diagnose(text).codes], [name])
+
+    def test_errors_of_other_programs_are_not_hailo_errors(self):
+        for text in ('Error opening file /home/a/test.jpg', 'failed with error 13: Permission denied: /dev/ttyUSB0'):
+            self.assertIsNone(best(text))
+        self.assertEqual(best('[HailoRT] [error] Error opening file yolov8s.hef'), 'hef-missing')
+
+    def test_recent_reports(self):
+        self.assertEqual(best('AI HAT+ 2, HailoRT 5.1.1: every few hours inference stops in all processes. Thread in hailo_vdma_context_wait_for_interrupt'), '10h-stalls')
+        self.assertIsNone(best('AI HAT+ 2, HailoRT 5.5.0: thread in hailo_vdma_context_wait_for_interrupt'))
+        self.assertEqual(best('Hailo-10H 5.5.0: the device was in D3hot and never came back'), 'pcie-power-saving')
+
+    def test_a_very_long_text_does_not_take_minutes(self):
+        t0 = time.monotonic()
+        diagnose('hailo driver error ' * 6500)
+        self.assertLess(time.monotonic() - t0, 10)
+
     def test_steps_that_change_the_system_are_marked(self):
         words = ('sudo apt install', 'sudo apt purge', 'modprobe', 'reboot', 'poweroff', 'pip install', 'tee /etc', 'rm -rf', 'dpkg -i')
         for _, text in CASES:
@@ -117,16 +160,56 @@ class LiveCheck(unittest.TestCase):
         self.assertEqual([x.id for x in d.findings if x.kind != 'harmless'], [])
         self.assertTrue(cli._healthy(d))
 
+    def test_healthy_devices_stay_healthy(self):
+        """Every one of these was once reported as a fault."""
+        binding = 'hailo_platform 4.23.0 from /usr/lib/python3/dist-packages/hailo_platform/__init__.py'
+        chatty = '== command\npython app.py\n\n== output\nfrigate container started, update your driver soon\nError opening file /home/a/test.jpg\nreboot needed after hours\n\n'
+        for text in (PI_OK.replace(binding, 'hailo_platform is not visible to /home/a/venv/bin/python or /usr/bin/python3'),
+                     PI_OK + '\n== secure boot\nSecureBoot enabled\n', chatty + PI_OK,
+                     PI_OK.replace('trixie', 'trixie') + '\n== lsusb\nBus 002 Device 003: ID 0b05:1d6f ASUSTek UGen300\nii  hailort-usb-driver 5.5.0 all USB driver'):
+            d = diagnose(text)
+            self.assertEqual([x.id for x in d.findings if x.kind != 'harmless'], [], text[:200])
+            self.assertTrue(cli._healthy(d))
+
+    def test_old_firmware_is_not_healthy(self):
+        d = diagnose(PI_OK.replace('Firmware Version: 4.23.0', 'Firmware Version: 4.19.0'))
+        self.assertEqual(d.best.id, 'firmware-mismatch')
+        self.assertFalse(cli._healthy(d))
+
+    def test_no_lspci_does_not_mean_no_device(self):
+        text = '== system\nDebian GNU/Linux 12\nLinux kernel 6.6.31 aarch64\ninside a container\n\n== PCIe link\n0000:01:00.0: 8.0 GT/s PCIe x1 (card: 8.0 GT/s PCIe x4)\n\n== loaded driver\nhailo_pci: 4.23.0 (loaded)\n\n== hailortcli --version\nhailortcli was not found'
+        self.assertEqual(best(text), 'hailort-missing')
+
+    def test_no_device_is_not_a_busy_device(self):
+        text = ('== system\nUbuntu 24.04\nLinux kernel 6.8.0-50-generic x86_64\n\n== output\nthere are not enough free devices. requested: 1, found: 0\nHAILO_OUT_OF_PHYSICAL_DEVICES(74)\n\n'
+                '== lspci -nn\n00:00.0 Host bridge [0600]: Intel [8086:4650]\n\n== packages\nii  hailort 5.5.0 amd64 HailoRT\nii  hailort-usb-driver 5.5.0 all USB driver\n\n== hailortcli --version\nHailoRT-CLI version 5.5.0')
+        self.assertEqual(best(text), 'device-gone')
+
+    def test_a_chip_that_hangs_beats_what_the_program_said(self):
+        text = '== output\nHAILO_DEVICE_IN_USE(73)\n\n' + PI_OK.split('Executing on')[0] + '(no answer within 15 s)'
+        self.assertEqual(best(text), 'chip-hangs')
+
+    def test_steps_fit_the_system_and_the_chip(self):
+        win = '== system\nWindows 11 build 26100 AMD64\n\n== devices\nHailo-8 | status OK | Code 0 | PCI\\VEN_1E60&DEV_2864\n\n== hailortcli --version\n'
+        for text in (win + 'hailortcli was not found', win + 'HailoRT-CLI version 4.21.0\n[HailoRT] [error] CHECK failed - Driver version (4.20.0) is different from library version (4.21.0)',
+                     win + 'HailoRT-CLI version 4.21.0\n\n== hailortcli scan\n(no answer within 15 s)'):
+            steps = diagnose(text).best.steps
+            self.assertTrue(steps)
+            for s in steps:
+                self.assertNotRegex(s.text, r'\b(?:sudo|apt|dkms|modinfo|dmesg|lspci)\b')
+        ten = PI_OK.replace('1e60:2864', '1e60:45c4').replace('Hailo-8 AI', 'Hailo-10H AI').split('== loaded driver')[0] + '== loaded driver\nno Hailo driver is loaded\n\n== hailortcli --version\nHailoRT-CLI version 5.5.0'
+        self.assertIn('sudo modprobe hailo1x_pci', [s.text for s in diagnose(ten).best.steps])
+
     def test_new_kernel_without_driver(self):
         text = PI_OK.replace('hailo_pci: 4.23.0 (loaded)', 'no Hailo driver is loaded\n\n== driver files for this kernel\nno Hailo driver is built for this kernel').split('== hailortcli fw')[0]
         self.assertEqual(best(text), 'driver-not-loaded')
 
     def test_device_without_hailort(self):
-        text = PI_OK.split('== loaded driver')[0] + '== loaded driver\nno Hailo driver is loaded\n\n== hailortcli --version\nhailortcli is not installed\n'
+        text = PI_OK.split('== loaded driver')[0] + '== loaded driver\nno Hailo driver is loaded\n\n== hailortcli --version\nhailortcli was not found\n'
         self.assertEqual(best(text), 'hailort-missing')
 
     def test_nothing_connected(self):
-        self.assertEqual(best('== system\nWindows 10 build 19045 AMD64\n\n== devices\nno Hailo device in Device Manager\n\n== hailortcli --version\nhailortcli is not installed'), 'nothing-found')
+        self.assertEqual(best('== system\nWindows 10 build 19045 AMD64\n\n== devices\nno Hailo device in Device Manager\n\n== hailortcli --version\nhailortcli was not found'), 'nothing-found')
 
     def test_windows_does_not_see_the_device(self):
         text = '== system\nWindows 11 build 26100 AMD64\n\n== devices\nno Hailo device in Device Manager\n\n== hailortcli --version\nHailoRT-CLI version 5.3.2\n\n== hailortcli scan\nHailo devices not found'
@@ -149,6 +232,13 @@ class LiveCheck(unittest.TestCase):
         self.assertIn('no answer', collect.run([sys.executable, '-c', 'import time; time.sleep(30)'], timeout=0.5))
         self.assertIsNone(collect.run(['no-such-program-xyz']))
 
+    def test_a_process_that_cannot_be_killed_does_not_hold_us(self):
+        with mock.patch.object(subprocess.Popen, 'kill', lambda self: None):
+            t0 = time.monotonic()
+            out = collect.run([sys.executable, '-c', 'import time; time.sleep(6)'], timeout=0.5)
+        self.assertLess(time.monotonic() - t0, 5)
+        self.assertIn('cannot be stopped', out)
+
     def test_collect_only_uses_reading_commands(self):
         with open(collect.__file__, encoding='utf-8') as f:
             src = f.read()
@@ -164,6 +254,19 @@ class Report(unittest.TestCase):
         for bad in ('anna', 'Anna', 'pi5-kitchen', 'HLLWM2B', '192.168', 'aa:bb', 'mail.com', 'hf_abc', 'R9ABC123'):
             self.assertNotIn(bad, out)
         self.assertIn('Code 10', out)
+
+    def test_every_known_kind_of_personal_data(self):
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'redact_cases.json'), encoding='utf-8') as f:
+            cases = json.loads(f.read().replace('\u00a6', ''))      # the mark keeps the invented keys from looking like real ones to a scanner
+        self.assertGreater(len(cases), 100)
+        for c in cases:
+            with self.subTest(c['text'][:60]), mock.patch.object(getpass, 'getuser', lambda: c.get('account', 'nobody-here')):
+                out = report.redact(c['text'], None if 'account' in c else c.get('names', []))
+                self.assertEqual([x for x in c['remove'] if x in out], [], out)
+                self.assertEqual([x for x in c['keep'] if x not in out], [], out)
+
+    def test_nothing_is_removed_from_a_healthy_report(self):
+        self.assertEqual(report.redact(PI_OK, names=[]), PI_OK)
 
     def test_versions_and_pcie_addresses_stay(self):
         text = '0001:01:00.0 1e60:2864 kernel 6.12.47+rpt, 6.18.40.1-microsoft-standard hailort 4.23.0'
@@ -197,6 +300,30 @@ class Run(unittest.TestCase):
         self.assertTrue(d['output'].startswith('first') and d['output'].endswith('last'))
         self.assertIn('lines left out', d['output'])
         self.assertLess(len(d['output'].split('\n')), 270)
+
+    def test_carriage_returns_do_not_swallow_lines(self):
+        d, _, _ = self.go('import sys; sys.stdout.buffer.write(b"found 1 device\\r\\r\\n 10%\\r 50%\\r100%\\r")')
+        self.assertEqual(d['output'], 'found 1 device\n100%')
+
+    def test_a_program_that_prints_an_emoji_still_works(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop('PYTHONIOENCODING', None)
+            os.environ.pop('PYTHONUTF8', None)
+            d, failed, _ = self.go('print("\\u2705 \\u4e2d\\u6587 done")')
+        self.assertFalse(failed, d)
+        self.assertIn('done', d['output'])
+
+    def test_a_program_left_behind_does_not_hold_the_report(self):
+        t0 = time.monotonic()
+        d, failed, _ = self.go('import subprocess, sys; subprocess.Popen([sys.executable, "-c", "import time; time.sleep(12)"]); print("main ends")')
+        self.assertLess(time.monotonic() - t0, 9)
+        self.assertEqual((failed, d['output']), (False, 'main ends'))
+
+    def test_hours_of_output_do_not_fill_the_memory(self):
+        o = runner.Output()
+        for _ in range(300):
+            o.feed(b'x' * 99_999 + b'\n' + b'progress\r' * 5_000)
+        self.assertLess(len(o.rest) + sum(map(len, o.head)) + sum(map(len, o.tail)), 400_000)
 
     def test_only_new_log_lines_are_taken(self):
         with tempfile.TemporaryDirectory() as t:
@@ -272,6 +399,34 @@ class CommandLine(unittest.TestCase):
         self.assertIn('What I wanted to do', post)
         self.assertNotIn('pw123', post)
         self.assertNotIn('--token abc', post)
+
+    def test_json_holds_no_serial_number(self):
+        text = '== system\nWindows 11 build 26100 AMD64\n\n== devices\nUGen300 | status OK | Code 0 | USB\\VID_0B05&PID_1D6F\\R9ABC123456\n\n== hailortcli --version\nhailortcli was not found'
+        with mock.patch.object(collect, 'as_text', lambda parts: text), mock.patch.object(collect, 'sections', lambda *a: []):
+            out = self.run_cli('--json')
+        self.assertNotIn('R9ABC123456', out)
+        self.assertEqual(json.loads(out)['findings'][0]['id'], 'hailort-missing')
+
+    def test_options_of_the_command_are_not_ours(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, 'r.md')
+            for extra in ([], ['--']):
+                out = self.run_cli('--report', p, '--run', *extra, sys.executable, '-c', 'import sys; print("got", sys.argv[1:])', '--json', '--version')
+                self.assertIn("got ['--json', '--version']", out)
+
+    def test_an_old_report_is_kept_and_a_bad_path_is_told_first(self):
+        here = os.getcwd()
+        with tempfile.TemporaryDirectory() as t:
+            os.chdir(t)
+            try:
+                self.assertEqual(cli._report_path(), 'hailo-report.md')
+                self.assertEqual(os.listdir(t), [])
+                open('hailo-report.md', 'w').close()
+                self.assertRegex(cli._report_path(), r'^hailo-report-\d{8}-\d{6}\.md$')
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit), mock.patch.object(runner, 'run_command', lambda c: self.fail('it ran')):
+                    cli.main(['--report', os.path.join(t, 'no', 'r.md'), '--run', sys.executable, '-c', '1'])
+            finally:
+                os.chdir(here)
 
     def test_missing_file_is_a_usage_error(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as e:

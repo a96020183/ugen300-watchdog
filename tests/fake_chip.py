@@ -28,6 +28,17 @@ class FakeChip:
         path = os.environ.get('FAKE_CHIP_TEMP_FILE')
         return {'max_c': float(open(path).read()) if path and os.path.exists(path) else 41.5}
 
+    def echo(self, x, wait_s=0):
+        time.sleep(wait_s)
+        return x if isinstance(x, (int, str)) else len(x)
+
+    def release(self):
+        time.sleep(float(os.environ.get('FAKE_CHIP_RELEASE_S', 0)))
+
 
 def build(**kw):
     return FakeChip(**kw)
+
+
+def dies(**kw):
+    os._exit(7)

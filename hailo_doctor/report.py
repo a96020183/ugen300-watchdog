@@ -8,30 +8,76 @@ import textwrap
 _KIND = {'fault': 'Most likely cause', 'known': 'Known problem', 'limit': 'This is how the product works', 'harmless': 'Harmless'}
 
 
+_ANSI = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]')
+# Words that a report needs. An account or a host with such a name is only removed from paths and prompts.
+_COMMON = set('root user admin home test dev python linux windows ubuntu debian raspberry raspberrypi orangepi radxa rock jetson tegra nvidia asus docker frigate homeassistant '
+              'proxmox pve localhost runner hailo hailo8 hailo8l hailo10h model camera error driver kernel'.split())
+_SECRET = r'(?:pass(?:word|wd|phrase|code)?|pwd|psk|secret|(?:secret|private|access|api|auth)[_-]?(?:access[_-]?)?key(?:[_-]?id)?|token)'
+_VALUE = r'(?:"[^"\n]*"|\'[^\'\n]*\'|[^\s"\'&,;)]+)'
+
+
 def _me():
     out = set()
-    for fn in (getpass.getuser, socket.gethostname, lambda: os.path.basename(os.path.expanduser('~'))):
+    for fn in (getpass.getuser, socket.gethostname, lambda: socket.gethostname().split('.')[0], lambda: os.path.basename(os.path.expanduser('~')), lambda: os.environ.get('SUDO_USER')):
         try:
             out.add(fn())
         except Exception:
             pass
-    return {x for x in out if x and len(x) > 2 and x.lower() not in ('root', 'user', 'admin', 'hailo', 'raspberrypi', 'runner', 'ubuntu', 'debian', 'home')}
+    return {x for x in out if x and (len(x) > 2 or not x.isascii())}
+
+
+def _ip(m):
+    """Four numbers can also be a version: opencv-python 4.10.0.84, driver version 5.3.2.0."""
+    before = m.string[max(0, m.start() - 40):m.start()]
+    return m.group(0) if re.search(r'(?:version\W{0,3}|==|[\w-]*(?:python|headless|driver)[\w-]*\s+|\bv|server |compiled for |\(\d )$', before, re.I) else '<ip>'
+
+
+def _secret(m):
+    """A plain number after "token" or "pass" is a count, and a path after PWD= is a folder."""
+    key, value = m.group(2).lower(), m.group(3)
+    return m.group(0) if value[0] == '/' or key in ('token', 'pass') and re.fullmatch(r'[\d.]+', value) else m.group(1) + '<removed>'
 
 
 def redact(text, names=None):
-    """Remove user and host names, addresses, serial numbers and tokens."""
-    for n in sorted(_me() if names is None else names, key=len, reverse=True):
+    """Remove user and host names, addresses, serial numbers and passwords, as far as they can be recognised."""
+    text = _ANSI.sub('', text)
+    text = re.sub(r'(?i)(rtsps?://)[^\s"\']+@', r'\1<login>@', text)        # a camera password holds any character; this comes before the e-mail rule
+    text = re.sub(r'(\w://)[^/\s"\']+@', r'\1<login>@', text)
+    text = re.sub(r'\bgit@[\w.-]+:\S+', '<git remote>', text)
+    text = re.sub(r'(?s)(-----BEGIN [A-Z ]*PRIVATE KEY-----).*?(-----END|\Z)', r'\1 <removed> \2', text)
+    text = re.sub(r'(?i)((?:hooks\.slack\.com/services|discord(?:app)?\.com/api/webhooks)/)\S+', r'\1<removed>', text)
+    text = re.sub(r'(?<![\w:\\])(\\\\+)(?=[A-Za-z0-9])[\w.-]+(?=\\)', r'\1<host>', text)                       # \\server\share
+    for n in sorted((x for x in (_me() if names is None else names) if x.lower() not in _COMMON), key=len, reverse=True):
         text = re.sub(r'(?<![\w-])' + re.escape(n) + r'(?![\w-])', '<me>', text, flags=re.I)
-    text = re.sub(r'(/home/|/Users/|\\Users\\)[^/\\\s:"\']+', r'\1<me>', text)
-    text = re.sub(r'\b[\w.-]+@[\w-]+(?=[:~ ])(?=[^\n]{0,40}[$#])', '<me>@<host>', text)
+    text = re.sub(r'(?i)([/\\]Users\\+)(?:[^/\\:"\'\n]+(?=\\)|[^/\\\s:"\']+)', r'\1<me>', text)      # a Windows name may hold a space; Python prints \\ twice
+    text = re.sub(r'(?i)(/home/|/Users/|(?:/run)?/media/)[^/\\\s:"\']+', r'\1<me>', text)
+    text = re.sub(r'\b[\w.-]+@[\w-]+(?=[:~ ])(?=[^\n]{0,200}[$#])', '<me>@<host>', text)
     text = re.sub(r'\b[\w.+-]+@[\w-]+\.[\w.]+\b', '<email>', text)
-    text = re.sub(r'\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b', '<mac>', text, flags=re.I)
-    text = re.sub(r'(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.-])', '<ip>', text)
-    text = re.sub(r'((?:serial(?: number)?|soc[ _]id|unit level tracking id|part number)\s*[:=]\s*)\S+', r'\1<removed>', text, flags=re.I)
-    text = re.sub(r'(USB\\VID_\w+&PID_\w+\\)[^\s|]+', r'\1<removed>', text)
-    text = re.sub(r'(\w://)[^/\s@"\']+@', r'\1<login>@', text)         # rtsp://user:password@camera
-    text = re.sub(r'(?i)((?:password|passwd|token|api[_-]?key|secret)["\']?\s*[=:]\s*["\']?|--?(?:password|passwd|token|api[_-]?key|secret)\s+)[^\s"\'&]+', r'\1<removed>', text)
-    return re.sub(r'\b(?:hf_|sk-|ghp_|github_pat_)[\w-]{10,}', '<token>', text)
+    text = re.sub(r'(?i)\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b', '<mac>', text)
+    text = re.sub(r'(?i)(?<![\w:])(?=[0-9a-f:]*\d)(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){1,6}(?::[0-9a-f]{1,4}){1,6})(?![\w:])', '<ip>', text)
+    text = re.sub(r'(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d|-microsoft)', _ip, text)
+    text = re.sub(r'(?i)((?:(?<![a-z])serial(?:[ _-]?(?:number|no))?|\bs/n|\bsoc[ _]id|\bult id|unit level tracking id)["\']?[ \t]*[:=|][ \t]*["\']?)[^\s"\',)|]+', r'\1<removed>', text)
+    text = re.sub(r'(/by-id/)[^\s"\']+', r'\1<removed>', text)
+    text = re.sub(r'(?i)(\b(?:lat|lon|lng|latitude|longitude)["\']?\s*[=:]\s*)-?\d+\.\d{3,}', r'\1<removed>', text)
+    text = re.sub(r'(\biSerial\s+\d+\s+)\S+', r'\1<removed>', text)
+    text = re.sub(r'(?i)(USB\\+VID_\w+&PID_\w+(?:&\w+)*\\+)[^\s|"\']+', r'\1<removed>', text)
+    text = re.sub(r'(?i)(\bE?SSID["\']?\s*[=:]\s*)' + _VALUE, r'\1<removed>', text)
+    text = re.sub(r'(?i)(\bAuthorization["\']?\s*[=:]\s*["\']?(?:Bearer|Basic|Token)\s+|\bBearer\s+)[\w.~+/=-]{8,}', r'\1<removed>', text)
+    text = re.sub(r'(?i)((?<!first )(?<![a-z])(?:[\w-]*[_-])?(' + _SECRET + r')["\']?[ \t]*[=:][ \t]*)(' + _VALUE + ')', _secret, text)       # KEY=value, key: value
+    text = re.sub(r'(?i)(--?(?:[\w-]*[_-])?' + _SECRET + r'["\']?,?[ \t]+)' + _VALUE, r'\1<removed>', text)                               # --key value, '--key', 'value'
+    text = re.sub(r'(?i)(\bwifi connect\s+)\S+(\s+password\s+)' + _VALUE, r'\1<removed>\2<removed>', text)
+    text = re.sub(r'(\s-u\s+[^\s:"\']+:)[^\s"\']+', r'\1<removed>', text)                                                                  # curl -u name:password
+    text = re.sub(r'\beyJ[\w-]{10,}\.[\w-]+(?:\.[\w-]+)?', '<token>', text)
+    return re.sub(r'\b(?:hf_|sk-|gh[pousr]_|github_pat_|glpat-|xox[abprs]-|AIza|AKIA|ASIA|dckr_pat_|pypi-)[\w-]{10,}', '<token>', text)
+
+
+def redact_all(x):
+    """The same for every string in a JSON-like object. Cleaning the finished JSON would miss escaped text."""
+    if isinstance(x, dict):
+        return {k: redact_all(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [redact_all(v) for v in x]
+    return redact(x) if isinstance(x, str) else x
 
 
 def _wrap(text, indent):

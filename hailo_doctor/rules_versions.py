@@ -1,5 +1,5 @@
 """Versions that do not belong together: driver, library, firmware, chip, model file."""
-from .base import CLEAN, DRIVERS, PI5_ISSUES, Finding, change, forum, look, note, reinstall, rule
+from .base import DRIVERS, PI5_ISSUES, Finding, change, forum, look, note, on_windows, reinstall, rule, clean
 from .facts import ver
 
 
@@ -14,7 +14,7 @@ def driver_library_mismatch(f):
     if d and lib and ver(d)[0] != ver(lib)[0]:
         return Finding('driver-library-mismatch', 96, f'The driver is {d} but the library is {lib}: two product lines are mixed',
                        'HailoRT 4.x is only for Hailo-8/8L, 5.x only for Hailo-10H/15H. Both sets are partly installed.',
-                       CLEAN + reinstall(f), ev, forum(18606, 18681) + [DRIVERS])
+                       clean(f) + reinstall(f), ev, forum(18606, 18681) + [DRIVERS])
     if {'docker', 'frigate', 'homeassistant'} & f.systems and not f.packages:
         return Finding('driver-library-mismatch', 95, f'The driver on the host ({d or "?"}) and HailoRT in the container ({lib or "?"}) are different versions',
                        'The driver always comes from the host, the library comes from the container image. They must be exactly the same version.',
@@ -29,7 +29,8 @@ def driver_library_mismatch(f):
     return Finding('driver-library-mismatch', 95 if m or 76 in f.status else 78,
                    f'The PCIe driver ({d or "?"}) and the HailoRT library ({lib or "?"}) are different versions', why,
                    [look('modinfo hailo_pci hailo1x_pci 2>/dev/null | grep -E "^(filename|version)"'), look('dkms status')] + reinstall(f)
-                   + [note('Still the old driver after the reboot? The modinfo line shows which file is loaded. Remove that file, then: sudo depmod -a && sudo update-initramfs -u && sudo reboot')],
+                   + ([] if on_windows(f) else [note('Still the old driver after the reboot? The modinfo line shows which file is loaded. Move that file away, then run:'),
+                                                change('sudo depmod -a && sudo update-initramfs -u && sudo reboot')]),
                    ev, forum(18373, 18380, 18452, 1985))
 
 
@@ -75,7 +76,7 @@ def wrong_product_line(f):
     if f.has(r'Hailo8 devices are only supported in versions 4|Hailo1X Devices are only supported in versions 5') or 75 in f.status:
         return Finding('wrong-product-line', 97, 'This HailoRT version does not support this chip',
                        'HailoRT 4.x is for Hailo-8/8L, 5.x is for Hailo-10H/15H. Neither supports the other.',
-                       CLEAN + reinstall(f), f.lines(r'only supported in versions|DEVICE_ARCHITECTURE'), forum(17598, 18606) + [DRIVERS])
+                       clean(f) + reinstall(f), f.lines(r'only supported in versions|DEVICE_ARCHITECTURE'), forum(17598, 18606) + [DRIVERS])
     if not f.family:
         return None
     want = 4 if f.family == '8' else 5
@@ -91,7 +92,7 @@ def wrong_product_line(f):
     else:
         title, why = f'Hailo-10H needs HailoRT 5.x, not {found}', 'The 4.x packages only know Hailo-8/8L. AI HAT+ 2 and UGen300 have a Hailo-10H.'
     src = 'hailo8 branch or a v4.x tag' if want == 4 else 'master branch or a v5.x tag'
-    return Finding('wrong-product-line', 93 if proof else 82, title, why, [note(f'Driver from source: use the {src} of {DRIVERS}.')] + CLEAN + reinstall(f),
+    return Finding('wrong-product-line', 93 if proof else 82, title, why, ([] if on_windows(f) else [note(f'Driver from source: use the {src} of {DRIVERS}.')]) + clean(f, bool(proof)) + reinstall(f),
                    f.lines(r'hailo1x|driver version|(?:hailort|driver)[^\n]*[45]\.\d+\.\d'), forum(18519, 18606, 17598) + [DRIVERS])
 
 

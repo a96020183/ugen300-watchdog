@@ -1,15 +1,40 @@
 """hailo-doctor: check this computer, or explain pasted output."""
 import argparse
 import json
+import os
 import sys
+import tempfile
+import time
 
 from . import __version__, collect, report, runner
 from .engine import diagnose
+from .facts import ver
+
+DEFAULT_REPORT = 'hailo-report.md'
 
 
 def _healthy(d):
     f = d.facts
-    return bool(all(x.kind == 'harmless' for x in d.findings) and f.firmware and f.library and (not f.driver or f.driver == f.library))
+    return bool(all(x.kind == 'harmless' for x in d.findings) and f.firmware and f.library and (not f.driver or f.driver == f.library)
+                and ver(f.firmware)[:2] == ver(f.library)[:2])
+
+
+def _writable(path):
+    """None, or the reason why the file cannot be written. Asked before a long run, not after it."""
+    new = not os.path.exists(path)
+    try:
+        open(path, 'a').close()
+        if new:
+            os.remove(path)
+    except OSError as e:
+        return e.strerror or e.__class__.__name__
+    return None
+
+
+def _report_path():
+    """hailo-report.md here, a dated name when there is one already, the temporary folder when this folder is read-only."""
+    name = DEFAULT_REPORT if not os.path.exists(DEFAULT_REPORT) else time.strftime('hailo-report-%Y%m%d-%H%M%S.md')
+    return name if not _writable(name) else os.path.join(tempfile.gettempdir(), name)
 
 
 def _pasted(p, path):
@@ -32,9 +57,16 @@ def main(argv=None):
     p.add_argument('--json', action='store_true', help='machine-readable result')
     p.add_argument('--report', nargs='?', const='-', metavar='FILE', help='also write what was collected, with names, addresses and serial numbers removed, ready to post')
     p.add_argument('--run', nargs=argparse.REMAINDER, metavar='COMMAND', help='run your own command first and add its output, its model file and the HailoRT log; must be the last option')
-    a = p.parse_args(argv)
+    argv = list(sys.argv[1:] if argv is None else argv)
+    cut = argv.index('--run') if '--run' in argv else len(argv)
+    a = p.parse_args(argv[:cut])
+    if cut < len(argv):
+        a.run = argv[cut + 1:][argv[cut + 1:cut + 2] == ['--']:]        # everything after --run belongs to the user's command, also -h and --version
     if a.run is not None and (not a.run or a.text or a.json):
         p.error('--run needs a command and works without --text and --json')
+    path = a.report or (_report_path() if a.run else None)
+    if path and path != '-' and _writable(path):
+        p.error(f'cannot write {path}: {_writable(path)}')
     for s in (sys.stdout, sys.stderr):
         if hasattr(s, 'reconfigure'):
             s.reconfigure(encoding='utf-8', errors='replace')
@@ -55,11 +87,10 @@ def main(argv=None):
             out['verdict'] = 'healthy'
         if a.report:
             out['report'] = report.redact(text)
-        print(report.redact(json.dumps(out, indent=2, ensure_ascii=False)) if not a.text else json.dumps(out, indent=2, ensure_ascii=False))
+        print(json.dumps(out if a.text else report.redact_all(out), indent=2, ensure_ascii=False))
         return 0
     print(report.as_text(d, healthy) if a.text else report.redact(report.as_text(d, healthy, failed)))
-    if a.report or a.run:
-        path = a.report or 'hailo-report.md'
+    if path:
         post = report.markdown(report.redact(text), __version__)
         if path == '-':
             print('----- copy from here -----\n' + post + '----- to here -----')
@@ -67,8 +98,10 @@ def main(argv=None):
             try:
                 with open(path, 'w', encoding='utf-8') as fh:
                     fh.write(post)
-            except OSError as e:
-                p.error(f'cannot write {path}: {e.strerror}')
+            except OSError:         # the disk filled up during the run, or the program removed the folder
+                path = os.path.join(tempfile.gettempdir(), time.strftime('hailo-report-%Y%m%d-%H%M%S.md'))
+                with open(path, 'w', encoding='utf-8') as fh:
+                    fh.write(post)
             print(f'Report for a forum post or an issue: {path}\nNames, addresses and serial numbers are removed as far as they are recognised. Please read it before you post it.')
     return 0
 
