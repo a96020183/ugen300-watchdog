@@ -8,7 +8,7 @@ import textwrap
 from .base import STATED
 
 _KIND = {'fault': 'What the output says', 'known': 'Known problem', 'limit': 'This is how the product works', 'harmless': 'Harmless'}
-_GUESS = 'This is a guess from similar reports. Check it before you change anything.'
+_GUESS = 'This is a guess. Confirm it before you change anything.'
 _ANSI = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]')
 # Words that a report needs. An account or a host with such a name is only removed from paths and prompts.
 _COMMON = set('root user admin home test dev python linux windows ubuntu debian raspberry raspberrypi orangepi radxa rock jetson tegra nvidia asus docker frigate homeassistant '
@@ -158,10 +158,12 @@ def as_text(d, healthy=False, failed=False):
                 'So look at the program, the model file or the input first. The output of your command is in the report.', '']
     elif healthy:
         out += ['No problem found: the chip answers, and its driver, library and firmware fit together.', '']
+    if d.best and not d.sure:
+        out += ['I do not know the cause. This looks similar to other reports, so check it first:', '']
     if d.best:
         for i, x in enumerate(d.findings[:3]):
             sure = x.score >= STATED
-            out += [(('Also: ' if i else _KIND[x.kind] + ': ') if sure else 'Also possible: ' if i else 'Possible cause: ') + x.title, _wrap(x.why + ('' if sure or i else ' ' + _GUESS), '  ')]
+            out += [(('Also: ' if i else _KIND[x.kind] + ': ') if sure else 'Worth checking: ') + x.title, _wrap(x.why + ('' if sure or i else ' ' + _GUESS), '  ')]
             if i == 0:
                 out += ['  Based on:'] + ['     ' + e for e in x.evidence] if x.evidence else []
             out += ['  What to do:'] + _steps(x.steps) + (['  Source: ' + '  '.join(x.sources[:3])] if x.sources else []) + ['']

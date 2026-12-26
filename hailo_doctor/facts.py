@@ -157,6 +157,8 @@ def _system(t, f):
         if re.search(p, t, re.I):
             f.systems.add(name)
     f.python = _first(t, r'python\s*(?:version)?\W{0,4}(3\.\d+)', r'\bpython(3\.\d+)', r'site-packages.*cp(3\d+)')
+    if f.python and '.' not in f.python:        # cp311 is Python 3.11
+        f.python = '3.' + f.python[1:]
 
 
 def parse(text):
@@ -173,7 +175,7 @@ def parse(text):
             codes.setdefault(NUMBER[name], name)
     for line in t.split('\n'):
         if _HAILO_LINE.search(re.sub(r'(?<![\w\]])[\w.~-]*(?:/[\w.~-]+)+', '', line)):         # other programs fail with numbers too, also those in a folder with "hailo" in its name
-            for n in re.findall(r'(?:failed with status|status ?code|failed with error|HailoRTStatusException)\W{0,4}(\d{1,2})\b', line):
+            for n in re.findall(r'(?:failed with status|status ?code|failed with error|HailoRTStatusException)[^\w-]{0,4}(\d{1,2})\b', line):       # "error -2" is a number of the Linux kernel, not of HailoRT
                 codes.setdefault(int(n), None)
     f.names = {k: v for k, v in codes.items() if k}
     f.status = list(f.names)

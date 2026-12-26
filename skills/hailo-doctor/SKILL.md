@@ -1,6 +1,6 @@
 ---
 name: hailo-doctor
-description: Find out why a Hailo-8, Hailo-8L, Hailo-10H, Raspberry Pi AI HAT+ or ASUS UGen300 is not detected, does not install, reports a version mismatch or a HAILO_ status code, hangs or gets slow. Use before suggesting any reinstall, and whenever terminal output, dmesg or a HailoRT error is pasted. Not for compiling models.
+description: Collect what is needed to find out why a Hailo-8, Hailo-8L, Hailo-10H, Raspberry Pi AI HAT+ or ASUS UGen300 is not detected, does not install, reports a version mismatch or a HAILO_ status code, hangs or gets slow. Use before suggesting any reinstall, and whenever terminal output, dmesg or a HailoRT error is pasted. Not for compiling models.
 ---
 
 # hailo-doctor
@@ -14,10 +14,8 @@ Hailo has two product lines that do not mix: Hailo-8/8L use HailoRT 4.x (driver 
    A program fails? `hailo-doctor --run <the command>` runs it and writes hailo-report.md with the output, the HailoRT log and the chip the model file was built for. Ask before you run a command that the user has not run already.
 2. Read `verdict`:
    - `healthy`: the installation is fine. Look at the user's own code.
-   - `diagnosis`: start with `findings[0]` and look at its `confidence`.
-     - `stated`: the message itself says this. What led to it can still be something else, so compare it with what the user did last.
-     - `possible`: a guess from similar reports. Tell the user that it is one, and confirm it with the `look` steps before anything is changed.
-   - `unknown`: say that you do not know yet. Ask for the commands in `missing`, run the tool again with their output. `hints` are only ideas.
+   - `diagnosis`: start with `findings[0]`. The message itself says this (`confidence: stated`). What led to it can still be something else, so compare it with what the user did last.
+   - `unknown`: say that you do not know yet. Ask for the commands in `missing`, run the tool again with their output. Findings with `confidence: possible` and `hints` are only ideas: in a test on unseen posts these guesses were never right. Confirm one with its `look` steps before anything is changed.
    - `out-of-scope`: the question is about compiling a model. Use the Hailo Model Zoo and Dataflow Compiler guides.
 3. Steps have a `kind`:
    - `look` only reads. You may run it.

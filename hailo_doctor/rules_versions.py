@@ -64,7 +64,9 @@ def host_firmware_mismatch(f):
     if not m and 16 not in f.status and not f.has(r'its firmware version is incompatible|not allowed when FW version in not supported'):
         return None
     a, b = (x.rstrip('.') for x in m.groups()) if m else ('?', '?')
-    if f.has(r'\busb\b'):
+    if m and ver(a) < ver(b):
+        steps = [note(f'Move driver and HailoRT here to {b}, the version of the firmware.')] + reinstall(f)
+    elif f.has(r'ugen ?300|usb/\d+:\d+|0b05:1d6f|hailort-usb-driver|hailo_usb_loader'):
         steps = [change('hailo_usb_loader fw-update')]
     else:
         steps = [look('ls -l /lib/firmware/hailo; hailortcli fw-control identify')] + reinstall(f) + [note('Cut the power once after the upgrade. A reboot may not be enough.')]
@@ -88,6 +90,8 @@ def wrong_product_line(f):
     loaded = f.has(r'hailo1x (?:[0-9a-f]{4}:)?[0-9a-f]{2}:') if want == 4 else None
     if not wrong and not loaded or {'hailo_pci', 'hailo1x_pci'} <= f.driver_modules:
         return None                                     # both drivers present: the two-drivers rule explains it better
+    if f.has(r'Device Architecture:\s*HAILO8') and f.has(r'Device Architecture:\s*HAILO1[05]') and not f.has('^== system$'):
+        return None                                     # somebody compares two computers, each with its own chip and version
     # A chip id or a dmesg line is proof. A product name in a sentence is weaker.
     proof = loaded or f.has(r'1e60:\w{4}|Device Architecture:|Probing on')
     found = f'{wrong[0][0]} {wrong[0][1]}' if wrong else 'the hailo1x driver'
@@ -103,7 +107,7 @@ def wrong_product_line(f):
 @rule
 def two_drivers(f):
     if f.has(r"cannot create duplicate filename '?/class/hailo_chardev|Failed to create class for chrdev") or \
-            (f.family == '10' and f.has(r'Kernel modules:[^\n]*hailo_pci[^\n]*hailo1x_pci')):
+            (f.family == '10' and f.has(r'Kernel modules:[^\n]*(?:hailo_pci[^\n]*hailo1x_pci|hailo1x_pci[^\n]*hailo_pci)') and not f.has(r'Kernel driver in use: hailo1x_pci')):
         return Finding('two-drivers', 98, 'The old hailo_pci driver is loaded first and blocks the Hailo-10H driver (hailo1x_pci)',
                        'Both drivers register the same device class. The Raspberry Pi kernel ships the Hailo-8 driver, so the Hailo-10H driver cannot start.',
                        [look('lsmod | grep hailo'), change('echo "blacklist hailo_pci" | sudo tee /etc/modprobe.d/hailo-blacklist.conf'), change('sudo update-initramfs -u && sudo reboot')],
@@ -169,6 +173,11 @@ def hef_version(f):
     if m:
         return Finding('hef-too-new', 98, f'The model needs HailoRT {m.group(1)} or newer, and {m.group(2)} is installed', 'The library says so itself.',
                        [note('Use the model file published for your version, or update driver, library and wheel together.')], f.lines('Minimum runtime'))
+    m = f.has(r'Unsupported hef version (\d{4,})')
+    if m:
+        return Finding('not-a-hef', 92, f'This file is not a HEF, whatever its name says: no HEF has the version {m.group(1)}', 'HailoRT read the first bytes of another kind of file. One user had given --output-har-path a name that ends in .hef, so the compiler wrote a HAR archive over the real HEF.',
+                       [look('file <model.hef>; head -c 200 <model.hef> | strings | head'), note('A HAR (tar archive)? Give --output-har-path a name that ends in .har and compile again, or take the HEF out of it with: hailo har extract <file>'),
+                        note('A web page or a Git LFS pointer? Then the download went wrong.')], f.lines('hef version'), forum(18073))
     if 92 in f.status or f.has(r'Unsupported hef version|HEF version does not match|unsupported extensions|hef version is not supported'):
         return Finding('hef-too-new', 91, 'The model file was made for a newer HailoRT than the one installed',
                        'Compiler and runtime are released together. An older runtime cannot read a newer HEF.',

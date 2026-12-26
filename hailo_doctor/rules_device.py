@@ -5,7 +5,7 @@ from .facts import ver
 
 @rule
 def driver_build(f):
-    if 'wsl' in f.systems and f.has(r'driver'):
+    if 'wsl' in f.systems and f.has(r'(?:hailo|\bpcie?\b)[^.\n]{0,40}driver|driver[^.\n]{0,40}(?:hailo|\bpcie?\b)|/dev/hailo'):
         return Finding('wsl-driver', 82, 'The Hailo driver cannot be used in WSL2', 'WSL2 has its own kernel and does not pass PCIe devices on. HailoRT with the driver belongs on the computer that has the chip.',
                        [note('Use WSL2 only for the Dataflow Compiler and the Model Zoo. Install HailoRT for Windows, or Linux without WSL, to run a model on the chip.')], f.lines('wsl|driver'), forum(1697), 'limit')
     if not f.has(r'Failed to install PCIe driver to the DKMS tree|del_timer_sync|implicit declaration of function|DKMS(?!\.conf)[^\n]{0,60}(?:fail|error)|hailort-pcie-driver[^\n]{0,120}(?:exit status|post-installation)|kernel headers?[^\n]{0,60}(?:not found|cannot be found|missing)|(?:build|compil)\w*[^\n]{0,30}(?:pcie )?driver[^\n]{0,40}(?:fail|error)|pcie driver install\w*[^\n]{0,10}(?:fail|error)'):
@@ -44,7 +44,7 @@ def secure_boot(f):
 
 @rule
 def firmware_file_missing(f):
-    if f.has(r'Failed to write file hailo/hailo8_fw\.bin|Firmware file not found|Mandatory fw file \S* not detected|Failed writing \w+ (?:FIRST_STAGE )?firmware files?\. err -2\b|failed to (?:write|load)[^\n]{0,30}hailo8_fw(?:\.[\d.]+)?\.bin'):
+    if f.has(r'Failed to write file hailo/hailo8_fw\.bin|Firmware file not found|Mandatory fw file \S* not detected|Failed writing (?:\w+ ){0,2}firmware files?\. err -2\b|failed to (?:write|load)[^\n]{0,30}hailo8_fw(?:\.[\d.]+)?\.bin'):
         ten = f.family == '10' or f.has(r'SOC FIRST_STAGE|hailo1x')
         mod = 'hailo1x_pci' if ten else 'hailo_pci'
         return Finding('firmware-file-missing', 93, 'The driver could not read the firmware file at the moment it loaded',
@@ -85,13 +85,14 @@ def firmware_boot(f):
 
 @rule
 def link_down_after_fw(f):
-    down = f.has(r'pcie? ?link[^.\n]{0,20}(?:down|disconnect|drop|lost)') and f.has(r'Firmware (?:Batch )?loaded|SOC Firmware|after (?:the )?firmware|hailo1x: Init')
-    asleep = f.has(r'^(?![^\n]*(?:nvidia|nvme|amdgpu|xhci|iwlwifi))[^\n]*(?:D3hot|D3cold|no_power_mode|D3 wake)')
-    if f.family != '10' or not (down or asleep):
+    down = f.has(r'pcie? ?link[^.\n]{0,20}(?:down|disconnect|drop|lost)|pciehp[^\n]*Link Down') and f.has(r'Firmware (?:Batch )?loaded|SOC Firmware|after (?:the )?firmware|hailo1x: Init')
+    asleep = f.has(r'^(?![^\n]*(?:nvidia|nvme|amdgpu|xhci|iwlwifi))[^\n]*change power state from D3(?:hot|cold)')      # the kernel says so
+    told = f.has(r'\bD3(?:hot|cold)?\b[^\n]{0,80}(?:never|(?:not|n.t) (?:come|wake|respond)|inaccessible|fail|\blost\b|dropp?ed)|no_power_mode[^.\n]{0,40}(?:fixed|solved|resolved|helped)')      # somebody says so
+    if f.family != '10' or not (down or asleep or told):
         return None
     fatal = f.has(r'DPC: containment|severity=Uncorrected|severity=Uncorrectable|Surprise Down|\bSDES\b')
-    if fatal:       # the hardware lost the link by itself: sleep is only the first suspect
-        score, title = 72, 'The PCIe link breaks right after the firmware has started; power saving is the first thing to rule out'
+    if fatal or not (down or asleep):       # the hardware lost the link by itself: sleep is only the first suspect
+        score, title = 72, 'The board loses the PCIe link; power saving is the first thing to rule out'
     else:
         score, title = 84, 'The board loses the PCIe link when the driver puts the Hailo-10H to sleep'
     return Finding('pcie-power-saving', score, title, 'The hailo1x driver switches the chip between the power states D0 and D3. Some host boards and PCIe switches do not bring the link back.',
@@ -103,7 +104,7 @@ def link_down_after_fw(f):
 @rule
 def virtual_machine(f):
     if {'vm', 'proxmox'} & f.systems and f.has(r'vfio|pass ?through|passed? (?:it )?through|\bVM\b') and f.has(r'reset|crash|hard|reboot|fail|hang|\bFLR\b|\bFTR\b|not work') and not f.has('hailo1x'):
-        old = f.driver and ver(f.driver) < (4, 20, 0)
+        old = f.driver and ver(f.driver) < (4, 21, 0)
         return Finding('vm-passthrough', 66, 'The chip does not survive being handed to a virtual machine (PCIe passthrough)',
                        'With passthrough the host resets the chip and the PCIe link drops for a moment. Old drivers, the hypervisor and some BIOS settings do not handle that.' + (f' Driver {f.driver} also fails in passthrough; 4.21 and 4.24 were reported as working.' if old else ''),
                        ([note('Move driver and library in the guest to 4.21 or newer, both the same version. One user tried every setting of the host first, and only this helped.')] if old else [look('modinfo -F version hailo_pci   # in the guest: older than 4.21 did not work in passthrough')]) +
@@ -116,7 +117,8 @@ def virtual_machine(f):
 
 @rule
 def not_on_pcie(f):
-    prose = f.has(r"(?:not|n't|never|nothing|no longer|cannot|nor)[^.\n]{0,50}\blspci\b|\blspci\b[^.\n]{0,60}(?:not (?:show|list|see|detect|recogni)|n't (?:show|list|see|detect)|nothing|empty|no (?:hailo|device))|pcie?[^\n]{0,40}link down")
+    prose = f.has(r"(?:not|n't|never|nothing|no longer|cannot|nor)[^.\n]{0,50}\blspci\b|\blspci\b[^.\n]{0,60}(?:not (?:show|list|see|detect|recogni)|n't (?:show|list|see|detect)|nothing|empty|no (?:hailo|device))") or \
+        f.has(r'pcie?[^\n]{0,40}link down') and not f.has(r'Probing on|Firmware (?:Batch )?loaded|SOC Firmware')       # after that the chip was there, and got lost
     if f.lspci_hailo or f.firmware or f.has(r'0b05:1d6f|VID_0B05&PID_1D6F') or not (f.lspci_hailo is False or prose):
         return None
     if f.family != '10' and f.has(r'usb[^\n]{0,30}(?:nvme|m\.?2)[^\n]{0,30}(?:adapter|enclosure)|(?:nvme|m\.?2)[^\n]{0,20}\busb'):

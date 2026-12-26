@@ -13,8 +13,8 @@ def installer_rights(f):
 
 @rule
 def command_from_venv(f):
-    m = f.has(r'(hailo-[a-z-]+|hailo_[a-z_]+)\W{0,3}(?:: )?command not found')
-    if m and not m.group(1).startswith('hailo-ollama'):
+    m = f.has(r'(hailo-[a-z-]+|hailo_[a-z_]+)\W{0,3}(?:: )?command not found') or f.has(r'command not found: (hailo-[a-z-]+)')
+    if m and not m.group(1).startswith(('hailo-ollama', 'hailo_usb_loader')):
         return Finding('venv', 86, f'{m.group(1)} only exists inside the Hailo environment', 'The hailo-apps commands are installed into the virtual environment.', [change('source setup_env.sh   # in the hailo-apps folder, in every new terminal'), note('Not there after that? Run the installer again and read the first error:'), change('sudo ./install.sh')],
                        f.lines('command not found'), forum(17011))
     return None
@@ -30,7 +30,7 @@ def import_in_venv(f):
 
 @rule
 def lost_while_running(f):
-    if f.family != '10' and f.has(r'Failed launch transfer[^\n]*-?(?:6|14)\b|device file /dev/hailo\d? with error 6|state out of sync|FW_CONTROL_FAILURE[\s\S]{0,400}after|not responding to[^\n]*control') and f.has(r'after|sometimes|minutes|hours|random|intermittent|period'):
+    if f.family != '10' and f.has(r'Failed launch transfer[^\n]*(?<!\d)-?(?:6|14)\b|device file /dev/hailo\d? with error 6|state out of sync|FW_CONTROL_FAILURE[\s\S]{0,400}after|not responding to[^\n]*control') and f.has(r'after|sometimes|minutes|hours|random|intermittent|period'):
         return Finding('lost-while-running', 68, 'The chip leaves the PCIe bus, or stops answering, while it works', 'The driver could still talk to it before. That points to the PCIe link, heat or power, and in some reports to an old driver.',
                        [look('sudo dmesg | grep -i -E "hailo|pcie|AER" | tail -60'), look('hailortcli measure-power 2>/dev/null; hailortcli fw-control identify'), note('Switch PCIe power saving off (kernel parameter pcie_aspm=off) and try gen 2 instead of gen 3.'),
                         note('Update driver, library and firmware together to 4.23 or newer, and cool the module.')], f.lines('launch transfer|error 6|out of sync'), forum(2929, 9374))
@@ -123,7 +123,7 @@ def examples_old_packages(f):
 def not_on_pypi(f):
     if f.has(r'No matching distribution found for (?:hailo[_-]?platform|hailort|pyhailort|hailo)\b|pip3? install (?:hailo[_-]platform|hailort|pyhailort)\s*$'):
         return Finding('not-on-pypi', 90, 'The Hailo Python package is not on PyPI, so pip cannot find it by name', 'It is called hailort as a file and hailo_platform when you import it.',
-                       [change('sudo apt install python3-hailort   # Raspberry Pi OS; Hailo-10H: python3-h10-hailort')] if 'rpi' in f.systems else
+                       [change('sudo apt install python3-hailort   # Raspberry Pi OS; Hailo-10H: python3-h10-hailort')] if on_pi_os(f) else
                        [note(f'Download the wheel that matches your HailoRT version, Python version and processor from {DEVZONE}, then:'), change('pip install hailort-<version>-cp3xx-cp3xx-linux_<arch>.whl')], f.lines('matching distribution|pip'), forum(14166))
     return None
 
@@ -200,7 +200,7 @@ def script_shell(f):
 @rule
 def other_module(f):
     m = f.has(r"No module named '?([\w.]+)'?")
-    if m and not m.group(1).lower().startswith(('hailo', 'pyhailo', 'degirum', 'libcamera', 'picamera', 'gi')) and f.has(r'hailo') and not f.has(r'hailomz|hailo_sdk|\bdfc\b|dataflow'):
+    if m and not m.group(1).lower().startswith(('hailo', 'pyhailo', 'degirum', 'libcamera', 'picamera', 'gi.')) and m.group(1) != 'gi' and f.has(r'hailo') and not f.has(r'hailomz|hailo_sdk|\bdfc\b|dataflow'):
         return Finding('python-requirements', 84, f'The Python package {m.group(1)} that this example needs is not installed here', 'This is not a Hailo part. Each example lists its packages in requirements.txt.',
                        [look('which python; pip --version   # both must be in the same environment'), change('pip install -r requirements.txt   # in the folder of the example, with its environment active')], f.lines('No module named'), forum(5221, 5235))
     return None
@@ -287,6 +287,9 @@ def hat_is_26_tops(f):
 
 @rule
 def monitor_env(f):
+    if f.has(r'(?:hailortcli |hailo[ _-]?)monitor[\s\S]{0,300}?(?:not (?:work|show|display|support)|n.t (?:work|show|display|see)|empty|blank|nothing|\bno (?:output|program|data|device|model|network)|unsupported)') and f.family == '10' and f.library and (5, 0, 0) <= ver(f.library) < (5, 3, 0):
+        return Finding('monitor-10h', 86, f'hailortcli monitor does not work on a Hailo-10H with HailoRT {f.library}', 'Support for this chip came with 5.3.0. Before that the monitor stays empty, also with HAILO_MONITOR=1.',
+                       [note(f'Move driver, HailoRT and the Python wheel together to 5.3.0 or newer, from {DEVZONE}')], f.lines('monitor'), forum(18518), 'known')
     if f.has(r'(?:hailo[ _-]?monitor|hailortcli monitor)\b[^.\n]{0,60}(?:not work|fail|nothing|no output|empty|does ?n.t)') and not f.has(r'multi.?process.?service|hailo service'):
         return Finding('monitor-env', 72, 'The monitor only shows programs that were started with HAILO_MONITOR=1', 'The program that runs the model writes the numbers, not the monitor itself. The program must also use the scheduler (VDevice). The stress test of hailo-integration-tool never shows up.',
                        [change('export HAILO_MONITOR=1   # in the terminal of your program, before you start it'), look('hailortcli monitor   # in a second terminal, same user and same container')], f.lines('monitor'), forum(7036, 121))

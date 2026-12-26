@@ -82,6 +82,8 @@ def reinstall(f):
     if f.has('^inside a container$'):
         return [note('This is a container, and the driver never lives in here: it is installed on the computer that runs the container. Look there first:'), look('modinfo -F version hailo_pci hailo1x_pci   # on the host'),
                 note(f'Then put HailoRT of exactly that version into the image (from {DEVZONE}) and start the container with --device /dev/hailo0, or --device /dev/h1x-0 for a Hailo-10H.')]
+    if f.family != '8' and not on_windows(f) and f.has(r'ugen[\s_-]*300|0b05:1d6f|hailort-usb-driver'):     # the packages of Raspberry Pi OS are for the PCIe boards
+        return [note(f'UGen300 on Linux: install HailoRT 5.x and the package hailort-usb-driver with the same version, from {DEVZONE}.'), note('Then unplug the stick, wait 10 seconds and plug it in again.')]
     line_of = f.family or ({4: '8', 5: '10'}.get(f.major) if not f.library or not f.driver or ver(f.library)[0] == ver(f.driver)[0] else None)
     if on_pi_os(f):
         pkg = {'8': 'hailo-all', '10': 'hailo-h10-all'}.get(line_of, '<package>')

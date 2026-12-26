@@ -9,12 +9,13 @@ Versions follow [semantic versioning](https://semver.org/). Before 1.0, a minor 
 - `hailo-doctor`: checks the device, the driver, the library, the firmware and the Python package on this computer, and says whether they fit together. It only reads.
 - `hailo-doctor --run <command>`: runs your command and writes one report with the command, its output, the model file, the new lines in HailoRT's log and the versions.
 - `hailo-doctor --text <file>`: explains output that somebody pasted. Works without a chip.
-- Every answer says how sure it is: "What the output says" when a message states it, "Possible cause" when it is a guess from similar reports, and otherwise that the cause is not known.
+- "What the output says" is only used when a message or a version number states it. Everything less certain is listed as worth checking, after "I do not know the cause".
 - `hailo-doctor --report`: the same report without running anything. Names, addresses, serial numbers and passwords are removed as far as they are recognised.
 - A skill for coding assistants in `skills/hailo-doctor`.
 - `docs/evidence.md`: how the numbers in the README were made. `docs/watchdog.md`: the measurements on a real device, each with its raw file.
 - `tools/real_device_check.py` now also lets calls run past their time limit, and `--from-cpu` checks that an app starts without the stick.
 - `Supervisor(None, ...)`: the app starts on the CPU and opens the chip in the background, also when the device is not plugged in.
+- `Supervisor.retry()`: tries the chip again after it was given up, for example when somebody has re-plugged it.
 - `CannotSend`: raised when an argument cannot be sent to the child process. It no longer counts as a fault of the chip.
 
 ### Fixed
@@ -26,6 +27,8 @@ Versions follow [semantic versioning](https://semver.org/). Before 1.0, a minor 
 - A call that finds the device busy, and an input that both the chip and the CPU refuse, no longer lead to a restart.
 - A CPU spare that failed to load is tried again, and the error says why it failed.
 - One bad temperature reading no longer ends the heartbeat.
+- An app that never pauses now gets a temperature reading too. Before, it had no protection against heat at all.
+- A hot chip is used as long as the CPU spare is not ready. Before, such a call failed.
 
 ## 0.2.0 (2026-12-21)
 

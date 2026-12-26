@@ -18,10 +18,14 @@ def find_vma(f):
 @rule
 def pi_kernel_deadlock(f):
     k = ver(f.kernel) if f.kernel else None
-    sure = f.has(r'get_user_pages failed with -4|hailo[^\n]*blocked for more than')
+    if f.family == '10':
+        return None
+    old = next((ver(v) <= (4, 20, 1) for v in (f.driver, f.library) if v), None)      # None: nobody said which version
+    blocked = f.has(r'hailo[^\n]*blocked for more than') and 'rpi' in f.systems and old is not False
+    sure = f.has(r'get_user_pages failed with -4') or blocked and old
     likely = k and (6, 12, 21) <= k < (6, 12, 60) and 'rpi' in f.systems and f.family == '8' and f.has(r'freez|lock(?:s|ed)? ?up|\bh[au]ng|stuck|second time') and f.library and ver(f.library) <= (4, 20, 1)
-    if sure or likely:
-        return Finding('driver-deadlock', 84 if sure else 74, 'The 4.20 driver locks up on Raspberry Pi kernels after 6.12.20', 'The first run works, a later one hangs inside the driver until you reboot.',
+    if sure or likely or blocked:
+        return Finding('driver-deadlock', 84 if sure else 74 if likely else 68, 'The 4.20 driver locks up on Raspberry Pi kernels after 6.12.20', 'The first run works, a later one hangs inside the driver until you reboot.',
                        [look('uname -r; modinfo -F version hailo_pci'), note('Move to the current hailo-all package (4.23), which needs Raspberry Pi OS Trixie. If you must stay on 4.20, go back to kernel 6.12.20 or 6.6.')],
                        f.lines(r'get_user_pages|blocked for|freez|lock'), forum(14474, 14621, 15359), 'known')
     return None
@@ -69,7 +73,7 @@ def slows_down(f):
     slow = f.has(r'(?:throughput|fps|performance)[^.\n]{0,60}(?:degrad|drop|decreas|lower and lower)|(?:degrad|drop)[^.\n]{0,40}(?:throughput|fps)|slower and slower')
     if f.family == '10' and (cma or (slow and f.has(r'reboot|over time|continuous|minutes|hours'))):
         return Finding('10h-slows-down', 80, 'The Hailo-10H gets slower the longer it runs, and only a reboot brings the speed back', 'Reported with 5.3.0, not with 5.1.1. The log on the chip shows failed memory allocations (cma_alloc). Hailo could not reproduce it.',
-                       [look('hailortcli logs runtime | grep -i cma'), look('hailortcli run2 -t 60 set-net <model.hef>   # repeat and compare'), note('Use 5.1.1 if your models allow it, or schedule a reboot.')], f.lines(r'cma|degrad|fps'), forum(19218), 'known')
+                       [look('hailortcli logs runtime | grep -i cma'), look('hailortcli run2 -t 60 set-net <model.hef>   # repeat and compare'), note('Schedule a reboot, or try 5.1.1 if your models allow it. Other users report that 5.1.1 stops answering after a while, so test it for as long as you need it to run.')], f.lines(r'cma|degrad|fps'), forum(19218), 'known')
     return None
 
 
@@ -83,7 +87,7 @@ def ollama_newline(f):
 
 @rule
 def llama_loop(f):
-    if f.has(r'llama ?-?3[._]2') and f.has(r'\bloop(?:ing|s)\b|repeat(?:ing|s) |gibberish|garbage|nonsense'):
+    if f.has(r'llama ?-?3[._]2') and f.has(r'\bloop(?:ing|s)\b|\bin an? (?:\w+ )?loop\b|repeat(?:ing|s)\b|gibberish|garbage|nonsense'):
         return Finding('llama32-hef', 78, 'The llama3.2:3b model file repeats itself on the Hailo-10H', 'Other users see the same with this model, while the Qwen models answer normally. It is the model file, not your setup.',
                        [note('Use qwen2.5-instruct:1.5b or qwen2:1.5b until there is a new build of the model.')], f.lines(r'llama|loop|repeat'), forum(19014), 'known')
     return None
@@ -95,6 +99,8 @@ def device_busy(f):
         return None
     if 73 not in f.status and (_live(f) and not _seen(f) or f.lspci_hailo is False and not _usb(f)):
         return None         # no free device because there is none
+    if f.has(r'/dev/(?:hailo|h1x-)\d[^\n]{0,60}(?:no such file|does(?: not|n.t) exist|not found|missing|with error 2\b)|no such file[^\n]{0,40}/dev/(?:hailo|h1x-)\d'):
+        return None         # without the device file nothing can hold the chip
     m = f.has(r'requested: (\d+), found: (\d+)')
     multi = m and int(m.group(1)) > 1
     return Finding('device-busy', 90, 'The program asks for more Hailo devices than you have' if multi else 'Something else already holds the chip: another program, or another VDevice in the same program',
@@ -151,7 +157,7 @@ def buffer_size(f):
 @rule
 def hef_missing(f):
     m = f.has(r'Error opening file (\S+\.hef)\b') or f.has(r'hailort\][^\n]*Error opening file (\S+)')
-    if m or 13 in f.status:
+    if m or 13 in f.status and not f.has(r'power.?measure|measure.?power'):
         return Finding('hef-missing', 94, 'The model file is not where the program looks' + (f': {m.group(1)}' if m else ''), 'The path is wrong, or the download step did not run.',
                        [look('ls -l <path from the message>'), note('Run the download script of the example, or give the full path with --hef-path.')], f.lines('opening file|OPEN_FILE'), forum(4537, 4658))
     return None
@@ -167,8 +173,11 @@ def download_403(f):
 
 @rule
 def power_sensor(f):
+    if f.has(r'Failed (?:to start |to set )?power measurement') and f.family == '10':
+        return Finding('no-power-sensor', 84, 'This Hailo-10H board probably has no power sensor', 'Hailo says that only the M.2 2280 Starter Kit carries the sensor. The status codes OPEN_FILE_FAILURE and INVALID_ARGUMENT come from the missing sensor, not from a file.',
+                       [look('hailortcli fw-control identify --extended   # a board with the sensor lists "Power Measurement" as a feature'), note('Without it, measure at the power supply.')], f.lines('power measurement'), forum(19566), 'limit')
     if f.has(r'POWER_MEASUE?R?EMENT is not supported|Power measurement not supported|does not support power measurements'):
-        return Finding('no-power-sensor', 97, 'This module has no power sensor', 'Only some boards carry the sensor chip. The M.2 modules and the Raspberry Pi HATs do not. Nothing is broken.',
+        return Finding('no-power-sensor', 97, 'This module has no power sensor', 'Only some boards carry the sensor chip. Most M.2 modules and the Raspberry Pi HATs do not. Nothing is broken.',
                        [note('Measure at the power supply, or leave the option out.')], f.lines('POWER'), forum(2887, 17916), 'limit')
     return None
 
@@ -182,8 +191,8 @@ def timeouts(f):
                        [look('hailortcli logs runtime'), look('hailortcli run2 -t 5 set-net <HEF from the Model Zoo tag of your version>'), note('Cut the power for 30 seconds. Check PCIe gen 3 and the 27 W supply.'),
                         note(f'Another user with 5.1.1 and the same kernel moved driver, firmware, HailoRT and HEF together to 5.5.0 from {DEVZONE}, and a model with a large input then worked.')],
                        f.lines('timed out|TIMEOUT'), forum(18868, 20038), 'known')
-    return Finding('timeout', 50, 'The chip stopped answering during inference', 'A timeout is only the symptom. A loose PCIe cable, mixed versions, or a program that does not read all outputs give the same message.',
-                   [look('hailortcli run <model.hef>   # the chip without your program'), look('sudo dmesg | grep -i -E "hailo|pcie|AER" | tail -40')], f.lines('TIMEOUT|timed out'), forum(12961, 737))
+    return Finding('timeout', 50, 'The chip stopped answering during inference', 'A timeout is only the symptom. A loose cable, mixed versions, or a program that does not read all outputs give the same message.',
+                   [look('hailortcli run <model.hef>   # the chip without your program; does not work with language models'), look('sudo dmesg | grep -i -E "hailo|pcie|usb|AER" | tail -40')], f.lines('TIMEOUT|timed out'), forum(12961, 737))
 
 
 @rule
@@ -231,4 +240,21 @@ def segfault(f):
     if f.has(r'segmentation fault|bus error|double free') and f.has(r'basic_pipelines|hailo-rpi5-examples|gst'):
         return Finding('segfault', 50, 'Crash in a GStreamer example', 'Several users fixed this with the complete GStreamer packages and a new venv.',
                        [change('sudo apt install gstreamer1.0-tools gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav')], f.lines('segmentation|bus error'), [PI5_ISSUES + '100'])
+    return None
+
+
+@rule
+def input_file_missing(f):
+    m = f.has(r'GstFileSrc[\s\S]{0,200}?No such file "([^"\n]+)"')
+    if m:
+        return Finding('input-missing', 92, f'The video or picture is not where the program looks: {m.group(1)}', 'A path without a slash in front is looked up from the folder in which you type the command.' if not m.group(1).startswith('/') else 'The path is wrong, or the file was never downloaded.',
+                       [look('pwd; ls -l <the path from the message, in quotes>'), note('An example file? Run the download script of the examples first. Your own file? Give the full path.')], f.lines('No such file'), forum(18715))
+    return None
+
+
+@rule
+def picture_size_of_a_vlm(f):
+    if f.has(r'qwen3-?vl') and (6 in f.status or f.has(r'Failed to generate')):
+        return Finding('vlm-picture-size', 78, 'Qwen3-VL-2B wants pictures of 512x288, not the 336x336 of Qwen2-VL', 'The model loads with any size, and the call fails later with HAILO_INVALID_OPERATION.',
+                       [look('hailortcli parse-hef <model.hef>   # shows the input size'), note('Resize every picture to 512x288 RGB before you pass it on.')], f.lines('generate|qwen3'), forum(19104))
     return None

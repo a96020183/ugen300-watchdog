@@ -110,8 +110,22 @@ class Diagnosis(unittest.TestCase):
         self.assertNotIn('guess', report.as_text(said))
         d = diagnose('Driver and library version mismatch, my Hailo-8 does not start')
         self.assertEqual(d.to_dict()['findings'][0]['confidence'], 'possible')
-        self.assertIn('Possible cause: ', report.as_text(d))
-        self.assertIn('This is a guess', report.as_text(d))
+        self.assertEqual(d.to_dict()['verdict'], 'unknown')
+        self.assertTrue(d.missing)
+        for words in ('I do not know the cause', 'Worth checking: ', 'This is a guess'):
+            self.assertIn(words, report.as_text(d))
+        self.assertNotIn('What the output says', report.as_text(d))
+
+    def test_a_kernel_error_number_is_not_a_hailort_status(self):
+        for n in (2, 12, 17, 19, 22):
+            self.assertEqual(diagnose(f'hailo: probe of 0001:01:00.0 failed with error -{n}').codes, [])
+        self.assertEqual([c[0] for c in diagnose('[HailoRT] [error] failed with status=2').codes], [2])
+        self.assertEqual([c[0] for c in diagnose('libhailort failed with error: 13 (HAILO_OPEN_FILE_FAILURE)').codes], [13])
+
+    def test_the_stick_is_looked_for_on_usb(self):
+        self.assertIn('lsusb', diagnose('My UGen300 does nothing on Ubuntu').missing)
+        self.assertNotIn('lspci -nn', diagnose('My UGen300 does nothing on Ubuntu').missing)
+        self.assertIn('lspci -nn', diagnose('My Hailo-8 does nothing on Ubuntu').missing)
 
     def test_text_about_something_else_gets_no_diagnosis(self):
         text = 'Raspberry Pi 5 with a dual board: both the SSD and the network card are not detected behind the PCIe switch'

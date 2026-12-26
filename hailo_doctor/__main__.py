@@ -62,12 +62,12 @@ def _pasted(p, path):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog='hailo-doctor', description='Checks a Hailo-8, Hailo-10H or ASUS UGen300 and collects everything a helper needs in one report. It only reads; it never changes your system.',
+    p = argparse.ArgumentParser(prog='hailo-doctor', description='Checks a Hailo-8, Hailo-10H or ASUS UGen300 and collects what helpers usually ask for in one report. Its checks only read.',
                                 epilog='Unofficial community tool, not affiliated with ASUS or Hailo.')
     p.add_argument('--version', action='version', version=__version__)
     p.add_argument('--text', metavar='FILE', help='explain this text (terminal output, dmesg, a forum post) instead of checking this computer; - reads standard input')
     p.add_argument('--json', action='store_true', help='machine-readable result')
-    p.add_argument('--report', nargs='?', const='-', metavar='FILE', help='also write what was collected, with names, addresses and serial numbers removed, ready to post')
+    p.add_argument('--report', nargs='?', const='-', metavar='FILE', help='also write what was collected, with the names, addresses and serial numbers that it recognises removed')
     p.add_argument('--run', nargs=argparse.REMAINDER, metavar='COMMAND', help='run your own command first and add its output, its model file and the HailoRT log; must be the last option')
     argv = list(sys.argv[1:] if argv is None else argv)
     cut = argv.index('--run') if '--run' in argv else len(argv)

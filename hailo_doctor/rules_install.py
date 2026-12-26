@@ -1,5 +1,5 @@
 """Python, packages, installers, GStreamer, the USB stick and Windows."""
-from .base import APPS_ISSUES, DEVZONE, PI5_ISSUES, Finding, change, forum, look, note, on_pi_os, on_windows, reinstall, rule
+from .base import APPS_ISSUES, DEVZONE, PI5_ISSUES, Finding, change, forum, look, note, on_pi_os, on_windows, other_board, reinstall, rule
 from .facts import ver
 
 
@@ -64,6 +64,17 @@ def other_python(f):
 def numpy2(f):
     if f.has(r'compiled using NumPy 1\.x|_ARRAY_API not found|numpy\.core\.multiarray failed to import|numpy\.dtype size changed'):
         return Finding('numpy', 90, 'NumPy 2 is installed, but this module was built for NumPy 1', 'The two are not binary compatible.', [change('pip install "numpy<2"')], f.lines('numpy'), forum(16612))
+    if f.has(r'hailort \S+ requires numpy ?<'):
+        return Finding('numpy', 90, 'Another package has replaced NumPy 1 with NumPy 2, and the HailoRT Python package needs NumPy 1', 'pip prints this as an error but installs NumPy 2 anyway. Newer releases of opencv-python ask for it.',
+                       [change('pip install "numpy<2"'), look('pip check   # names the package that still wants NumPy 2'), note('OpenCV? 4.12 and newer want NumPy 2. Keep the OpenCV package that you use below 4.12.')], f.lines('requires numpy'), forum(18326))
+    return None
+
+
+@rule
+def no_hailortcli(f):
+    if f.has(r"hailortcli\W{0,4}(?:command )?not found|command not found: hailortcli|'hailortcli' is not recognized"):
+        return Finding('hailort-missing', 80, 'HailoRT is not installed here, or its folder is not on the PATH', 'hailortcli is part of the HailoRT package. Did an installation run before this? Then its first error is the real problem.',
+                       [look('Test-Path "$env:ProgramFiles\\HailoRT\\bin\\hailortcli.exe"' if on_windows(f) else 'ls -l /usr/bin/hailortcli /usr/local/bin/hailortcli; dpkg -l | grep -i hailo')] + reinstall(f), f.lines('hailortcli'), ['https://github.com/hailo-ai/hailort'])
     return None
 
 
@@ -75,12 +86,14 @@ def apt_not_found(f):
     if not f.has(r'Unable to locate package h(?:ailo|10)\S*|hailo[^\n]{0,60}(?:could not be found|has no installation candidate)|cannot install (?:hailort or )?hailo-all'):
         return None
     ev = f.lines(r'locate package|could not be found|no installation')
-    if not on_pi_os(f):
+    tried_both = 'rpi' in f.systems and not other_board(f) and f.has(r'raspberry(?: pi)? os\b|raspbian|raspios') and \
+        not f.has(r'(?:\bnot?\b|n.t\b|instead of|rather than)[^.\n]{0,20}(?:raspberry(?: pi)? os\b|raspbian|raspios)')
+    if not on_pi_os(f) and not tried_both:
         return Finding('package-only-on-pi', 88, 'hailo-all only exists on Raspberry Pi OS', 'Ubuntu and plain Debian do not have it, not even on a Raspberry Pi.', reinstall(f) + [note('Or use Raspberry Pi OS, 64-bit.')], ev, forum(17896, 3454, 13020))
     return Finding('apt-index', 80, 'apt does not know the package on this system', 'Several things give this message: an old package list, a 32-bit system, an image that is not Raspberry Pi OS, or a release for which the package is not published (yet).',
                    [look('uname -m; cat /etc/os-release; ls /etc/apt/sources.list.d/   # it has to be aarch64 and list the Raspberry Pi repository'), change('sudo apt update && sudo apt full-upgrade'),
                     look('apt-cache policy hailo-all hailo-h10-all'),
-                    note('System right and list fresh? Then the package is missing for your release. Right after a new Raspberry Pi OS came out it was, and the release before it worked. A short outage of the server looks the same: try again an hour later. Errors while apt reads or writes files point to a bad SD card.')], ev, forum(3454, 10141, 17849))
+                    note('System right and list fresh? Then the package is missing for your release. Right after a new Raspberry Pi OS came out it was, and the release before it worked. A short outage of the server looks the same: try again an hour later. Errors while apt reads or writes files point to a bad SD card.')], ev, forum(3454, 10141, 17849, 18408))
 
 
 @rule
@@ -96,7 +109,7 @@ def installer_versions(f):
         why = 'HailoRT 4.23 needs TAPPAS 5.1.0. TAPPAS 5.2 and newer are for Hailo-10H.'
     else:
         why = 'It looks for known version numbers and for the Raspberry Pi package names, so a wheel inside a venv, a package under another name or a half-removed package is not found.'
-    fix = [change('sudo apt install hailo-tappas-core=5.1.0 python3-hailo-tappas=5.1.0')] if tappas else []
+    fix = [] if not tappas else [change('sudo apt install hailo-tappas-core=5.1.0 python3-hailo-tappas=5.1.0')] if on_pi_os(f) else [note(f'Install TAPPAS 5.1.0 from {DEVZONE}.')]
     return Finding('hailo-apps-versions', 86, 'The hailo-apps installer does not accept the installed versions', why,
                    [look('hailortcli --version; dpkg -l | grep -i hailo')] + fix + [note('Get the newest https://github.com/hailo-ai/hailo-apps (the old name was hailo-apps-infra), then run its installer again:'), change('sudo ./install.sh'),
                     note('Changed the chip or the packages a moment ago? Reboot first: without a running driver the check finds nothing.')],
@@ -105,9 +118,11 @@ def installer_versions(f):
 
 @rule
 def tappas_version(f):
-    if f.has(r'tappas[^\n]{0,60}(?:not found|cannot find|could not|missing|version 5\.\d)|cannot find tappas') and f.has(r'\bapt\b|install'):
+    m, lib = f.has(r'tappas[^\n]{0,60}version (5\.\d+)'), ver(f.library) if f.library else None
+    wrong = m and lib and ver(m.group(1))[:2] != ((5, 1) if lib[0] == 4 else lib[:2])
+    if (wrong or f.has(r'tappas[^\n]{0,60}(?:not found|cannot find|could not|missing)|cannot find tappas')) and f.has(r'\bapt\b|install'):
         return Finding('hailo-apps-versions', 62, 'The TAPPAS version does not fit the HailoRT version', 'HailoRT 4.23 goes with TAPPAS 5.1.0. HailoRT 5.x goes with the TAPPAS of the same number.',
-                       [look('dpkg -l | grep -i -E "hailort|tappas"'), change('sudo apt install hailo-tappas-core=<matching version>')], f.lines('tappas'), forum(19211) + [APPS_ISSUES + '140'])
+                       [look('dpkg -l | grep -i -E "hailort|tappas"'), change('sudo apt install hailo-tappas-core=<matching version>') if on_pi_os(f) else note(f'Install the matching version from {DEVZONE}.')], f.lines('tappas'), forum(19211) + [APPS_ISSUES + '140'])
     return None
 
 
@@ -155,8 +170,8 @@ def usb_stick(f):
     if not f.has(r'ugen[\s_-]*300|usb/\d+:\d+|hailo_usb_loader|hailort-usb-driver') or 'windows' in f.systems:
         return None
     if f.has(r'fps[^\n]{0,60}(?:lower|slow|less|low)|(?:lower|slow|less)[^\n]{0,40}(?:fps|model zoo|reference)'):
-        return Finding('usb-bandwidth', 74, 'The stick is slower than the Model Zoo numbers because of USB', 'The published numbers are measured on PCIe gen 3 x4. USB moves each picture more slowly, so models with a large input lose the most.',
-                       [look('lsusb -t   # 10000M is good, 5000M or 480M means a slower port or cable'), note('Use a direct USB 3.2 gen 2 port that delivers 3 A.')], f.lines('fps'), forum(19320), 'limit')
+        return Finding('usb-bandwidth', 74, 'The USB connection may be the slow part', 'One user measured 40 instead of 50 frames per second. A longer cable from another maker only ran at 5 Gbit/s. With the cable from the box (10 Gbit/s) the stick reached the published number.',
+                       [look('lsusb -t   # 10000M is good, 5000M or 480M means a slower port or cable'), note('Use the cable that came with the stick and a direct USB 3.2 gen 2 port, best one that gives 3 A.')], f.lines('fps'), forum(19320), 'limit')
     if 'hailort-usb-driver' not in f.packages and f.has(r'hailo_usb_loader|usb (?:linux )?driver|usb package|\.swu'):
         return Finding('usb-driver-package', 78, 'The UGen300 needs the package hailort-usb-driver, which is separate from HailoRT', 'It brings hailo_usb_loader, the device images and the udev rules. The source repository does not contain them.',
                        [note(f'Download hailort-usb-driver with the same version as HailoRT from {DEVZONE}. Do not choose a Python version in the filter: that hides the package.'), look('lsusb | grep 0b05:1d6f; ls /lib/firmware/hailo/hailo10h_usb')], f.lines('usb'), forum(20004, 19479))

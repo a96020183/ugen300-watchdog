@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ugen300-watchdog"
 version = "0.3.0"
-description = "Find out why a Hailo AI chip (Hailo-8, Hailo-10H, ASUS UGen300) does not work, and keep an app answering while it hangs. Unofficial."
+description = "One read-only command that collects what helpers ask for when a Hailo AI chip (Hailo-8, Hailo-10H, ASUS UGen300) does not work, and a watchdog that keeps an app answering while the chip hangs. Unofficial."
 readme = "README.md"
 requires-python = ">=3.9"
 license = "Apache-2.0"

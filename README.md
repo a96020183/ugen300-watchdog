@@ -5,18 +5,25 @@
 
 Two unofficial tools for Hailo AI chips: Raspberry Pi AI HAT+ and AI HAT+ 2, Hailo-8, Hailo-8L, Hailo-10H and ASUS UGen300.
 
-- **`hailo-doctor`** is one command that only reads. It looks at the device, the driver, the versions and your error message, and says what does not fit together.
+- **`hailo-doctor`** gathers what forum helpers ask for (device, driver, versions, firmware, logs) into one report that you can post, and flags versions that do not match. Its checks only read.
 - **`ugen300_watchdog`** is a Python library. It keeps your app answering from a CPU model that you provide while the chip hangs, is unplugged or runs hot. [Jump to it](#the-watchdog).
 
 ## Chip not working? Start here
 
-These lines install nothing:
+Nothing is installed:
 
 ```
 git clone --depth 1 https://github.com/a96020183/ugen300-watchdog
 cd ugen300-watchdog
-python3 -m hailo_doctor                    # device, driver, versions, firmware
-python3 -m hailo_doctor --text error.txt   # or explain an error that you saved to a file
+python3 -m hailo_doctor
+```
+
+That checks whether the device, driver, library and firmware fit together. More ways to use it:
+
+```
+python3 -m hailo_doctor --run <your command>    # run your program, then write hailo-report.md for the forum
+python3 -m hailo_doctor --text error.txt        # explain an error that you saved to a file
+sudo dmesg | python3 -m hailo_doctor --text -   # or pipe it in
 ```
 
 On Windows type `python` instead of `python3`. Python 3.9 or newer, no other packages.
@@ -25,10 +32,11 @@ On Windows type `python` instead of `python3`. Python 3.9 or newer, no other pac
 $ python3 -m hailo_doctor --text error.txt
 Found: chip hailo8, driver 4.20.0, HailoRT 4.23.0
 
-Most likely cause: The PCIe driver (4.20.0) and the HailoRT library (4.23.0) are different versions
+What the output says: The PCIe driver (4.20.0) and the HailoRT library (4.23.0) are different versions
   HailoRT refuses to talk to a driver of another version. On a Raspberry Pi the usual reason: the
   kernel image ships its own older driver, and the new one was never built because dkms is missing.
   Based on:
+     ...
      [HailoRT] [error] CHECK failed - Driver version (4.20.0) is different from library version (4.23.0)
      ...
   What to do:
@@ -39,21 +47,20 @@ Most likely cause: The PCIe driver (4.20.0) and the HailoRT library (4.23.0) are
   Source: https://community.hailo.ai/t/18373 ...
 ```
 
-The input here is the first post of [that forum thread](https://community.hailo.ai/t/18373), and the output is shortened.
+The input is the first post of [that forum thread](https://community.hailo.ai/t/18373), and the output is shortened. This is a clear case. Most posts are not: see [how often it finds the cause](#how-often-does-it-find-the-cause).
 
-- It only reads. Commands that would change your system are printed and marked. It never runs them.
-- Nothing is sent anywhere.
-- It names a cause only when a message or a version number points to one, with a link to where that was seen. Otherwise it says that it does not know, and lists the commands whose output would help.
-- It can be wrong, see [how often it is right](#how-often-is-it-right).
-- It does not cover compiling models.
+- "What the output says" repeats a message or a version number, nearly always with a link to the thread it comes from. Otherwise the tool says that it does not know, and lists what is worth checking and which commands would help.
+- Its checks change nothing. Commands that would change your system are printed and marked, never run. Nothing is sent anywhere.
+- It does not repair the chip, and it does not cover compiling models.
+- It often does not know the cause, and it can be wrong.
 
-**Status: alpha.** hailo-doctor has run on Windows and Linux without a chip, and on text from forum threads. It has not run on a Raspberry Pi, because I do not own one. If you run it there, working or broken, please [send the report](https://github.com/a96020183/ugen300-watchdog/blob/main/CONTRIBUTING.md).
+**Status: alpha.** hailo-doctor has not yet run on a computer with a Hailo chip attached. So far it has run on Windows and Linux without a chip, and on text from forum threads. I own a UGen300 and no Raspberry Pi. If you run it on real hardware, working or broken, please [send the report](https://github.com/a96020183/ugen300-watchdog/blob/main/CONTRIBUTING.md).
 
 ## A report for your question on the forum
 
 ```
-python3 -m hailo_doctor --run python app.py --hef m.hef  # run your command, then write hailo-report.md
-python3 -m hailo_doctor --report report.md               # the report without running anything
+python3 -m hailo_doctor --run python app.py --hef m.hef   # your own command goes after --run
+python3 -m hailo_doctor --report report.md                # the report without running anything
 ```
 
 `--run` shows your program as usual. When it ends, or when you press Ctrl+C, the report holds:
@@ -63,17 +70,19 @@ python3 -m hailo_doctor --report report.md               # the report without ru
 - which chip the `.hef` file was built for
 - the system, the driver and library versions, the firmware, the PCIe link and the kernel log
 
-Your own command does whatever it always does; only the checks are read-only. Names, addresses, serial numbers and passwords are removed as far as they are recognised, so read the report before you post it.
+Your own command does whatever it always does; only the checks are read-only. On Windows, a C or C++ program that crashes can lose its last lines. Names, addresses, serial numbers and passwords are removed as far as they are recognised, so read the report before you post it.
 
-Why a report: in 118 of 383 fault threads on Hailo's forum from 2024 to 2026, a helper first had to ask for more, such as the full error, the model file or the versions. Recent posts more often include this already: of 13 fault threads since November 2026, one was asked for more, and 5 had no reply from anyone else.
+Why a report: in 118 of 383 fault threads on Hailo's forum (2024 to 2026), a helper first had to ask for more, such as the full error, the model file or the versions, and in 38 of those the asker never posted again. Going by the lists, this report would have held everything that was asked for in 55 of the 118, and part of it in 33 more. People now post more of this themselves: of 13 fault threads since November 2026, one was asked for more.
 
-## How often is it right
+## How often does it find the cause
 
-The rules are written from forum threads and issues with a known answer, and each rule links them ({R} rules, {T} forum threads). On those it repeats the known answer, which proves little.
+From an error text alone: not often. I kept 36 forum threads unread until the rules were finished, and tested once. 16 of them have a settled answer and are not about compiling a model. On those it named the right cause in 2, a wrong one in 3, and said that it does not know in 11. Two older sets gave a similar picture. So use the report, and open the linked thread before you change anything.
 
-On 60 forum threads that it had not seen, an earlier version named the right cause in about half of the roughly 29 faults with a known answer, and a wrong cause in 5 of the 60. That scoring was not independent, and the rules have changed since, partly because of those threads.
+On the computer itself it reads the versions instead of guessing them from a post. How much that helps has not been measured.
 
-How these numbers were made, and the lists of threads, are in [docs/evidence.md](https://github.com/a96020183/ugen300-watchdog/blob/main/docs/evidence.md).
+The rules come from forum threads and issues with a known answer, and nearly every rule links them (129 rules, 240 forum threads). That it answers those threads proves little.
+
+How these numbers were made, with the thread ids and every single result, is in [docs/evidence.md](https://github.com/a96020183/ugen300-watchdog/blob/main/docs/evidence.md).
 
 ## Install the command
 
@@ -108,9 +117,9 @@ What the watchdog does:
 | **Child process** | Everything that touches the stick lives in one child process. The main process sends one call at a time. |
 | **Kill and restart** | A call with no answer inside its budget kills the child. That call goes to your CPU model. A new child starts in the background, and calls go back to the chip when it is up. |
 | **Hedge** | If the chip has not answered within its usual slowest time, the CPU answers the same input now. The late chip answer is dropped. |
-| **Heartbeat and heat** | The chip temperature is read every 10 s when no call runs. A child that died while idle is replaced before the next call. Above `hot_c` (or when HailoRT reports throttling), the methods you mark `offload` go to the CPU until the chip cools. |
+| **Heartbeat and heat** | The chip temperature is read every 10 s when no call runs, and about every 30 s between two calls of an app that never pauses. A child that died while idle is replaced before the next call. Above `hot_c` (or when HailoRT reports throttling), the methods you mark `offload` go to the CPU until the chip cools. |
 | **Say when a restart is not enough** | After `wedged_after` failed restarts in a row, or when the child cannot be killed, `health()['wedged']` turns true and `on_wedged(health)` is called once, so that a person can re-plug it or cut the power. |
-| **Give up politely** | After more than `max_restarts` failures in `restart_window_s` the chip is left alone, and `health()` says so. The CPU keeps answering. |
+| **Give up politely** | After more than `max_restarts` failures in `restart_window_s` the chip is left alone, and `health()['gave_up']` says so. The CPU keeps answering. `retry()` tries the chip again, for example after somebody re-plugged it. |
 
 ```python
 from ugen300_watchdog import ChipProcess, Supervisor, Watch
@@ -121,7 +130,7 @@ def open_chip():
 if __name__ == '__main__':                  # needed: the child process imports this file again
     sup = Supervisor(open_chip(), make_spare=MyCpuModels, remake=open_chip,
                      hedge_s={'transcribe': 3.0}, offload={'detect'})
-    watch = Watch(sup)                      # every 10 s, only when idle
+    watch = Watch(sup)                      # reads the temperature, notices a dead child
     text = sup.call('transcribe', audio)    # chip, or the CPU while the chip recovers
     print(sup.health(), watch.summary())
     sup.release()
@@ -131,7 +140,7 @@ if __name__ == '__main__':                  # needed: the child process imports 
 
 Install it into the environment of your app with `pip install git+https://github.com/a96020183/ugen300-watchdog`. On a Raspberry Pi, make that environment with `python3 -m venv --system-site-packages`, or it will not see the Hailo packages from apt.
 
-Measured in RobinSave on a real UGen300, before this package existed: 12.7 hours without a restart, and no call lost when the stick was pulled five times. The full table with its raw files, what to expect on a Raspberry Pi AI HAT+ 2, and four things the real device taught me are in [docs/watchdog.md](https://github.com/a96020183/ugen300-watchdog/blob/main/docs/watchdog.md).
+Measured in RobinSave on a real UGen300, before this package existed: 12.7 hours without a restart (speech and camera models on the chip), and no call lost when the stick was pulled five times. The full table with its raw files, what to expect on a Raspberry Pi AI HAT+ 2, and four things the real device taught me are in [docs/watchdog.md](https://github.com/a96020183/ugen300-watchdog/blob/main/docs/watchdog.md).
 
 ## What has been tested where
 
@@ -141,7 +150,7 @@ Measured in RobinSave on a real UGen300, before this package existed: 12.7 hours
 | Windows, Linux x86-64, Linux arm64 (CI) | rules, collecting, private details; no chip | stand-in chip |
 | Raspberry Pi 5 + AI HAT+ or AI HAT+ 2 | not yet, reports welcome | not yet, reports welcome |
 
-To check the watchdog on your own device, clone the repo and run `python tools/real_device_check.py --hef your_model.hef`. It makes 200 calls, kills the child 5 times, lets 2 calls run past their time limit, and writes a JSON report. Failures are as useful as passes.
+To check the watchdog on your own device, clone the repo and run `python tools/real_device_check.py --hef your_model.hef`. It makes 200 calls, kills the child 5 times, lets 2 calls run past their time limit, and writes a JSON report.
 
 ## Contributing
 
@@ -151,6 +160,8 @@ Reports from hardware that I do not have are the most useful contribution, see [
 
 ## Where this comes from
 
-In 2026 we built RobinSave for an ASUS competition, and the stick sometimes hung in the middle of a sentence. I wrote the watchdog first, then the checks I wished I had had. I maintain this alone in my spare time.
+In 2026 we built RobinSave for an ASUS competition, and the stick sometimes hung in the middle of a sentence. I made the watchdog first, then the checks I wished I had had. I maintain this alone in my spare time.
+
+Both tools were written with an AI coding assistant (Claude Code), including the rules, which it drafted from the linked threads. I have not been able to try most of the rules on real hardware.
 
 Apache-2.0, see [LICENSE](https://github.com/a96020183/ugen300-watchdog/blob/main/LICENSE). Not affiliated with Hailo, Microchip, ASUS or Raspberry Pi. Product names belong to their owners and are used only to say what the tools work with.

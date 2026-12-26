@@ -15,8 +15,9 @@ Read a report before you post it. The tool removes names, addresses and serial n
 Rules are in `hailo_doctor/rules_*.py`. A rule needs:
 
 - a `source`: a link to where the message and its cause were confirmed, not only guessed
-- a test in `tests/test_doctor.py` with the text that triggers it
-- wording that is as sure as the evidence. `score` 90 and more means that the message itself says it.
+- a line in `CASES` in `tests/test_rules.py` with the text that triggers it. The tests fail when a rule has no example or no link
+- wording that is as sure as the evidence. From `score` 80 on, the title may only repeat what the message says. Below 80 the tool says that it does not know the cause, and lists the rule as worth checking.
+- no false alarm: `tests/test_false_alarms.py` holds made-up reports of computers on which everything works, and the tool must stay silent on all of them
 
 After changing rules, run `python tools/make_causes.py` to rebuild the handbook in `skills/hailo-doctor/causes.md`.
 

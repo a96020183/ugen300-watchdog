@@ -1,7 +1,7 @@
 """Rules for the text that collect.py writes. They only look at its own headings and sentences."""
 import re
 
-from .base import DEVZONE, Finding, change, look, note, on_windows, reinstall, rule
+from .base import DEVZONE, Finding, change, forum, look, note, on_windows, reinstall, rule
 from .facts import ver
 
 
@@ -26,7 +26,7 @@ def nothing_here(f):
     tool = not f.has('hailortcli was not found') or 'hailort' in f.packages or 'h10-hailort' in f.packages or f.has(r'^hailo_platform \d')
     if not seen and not tool:
         return Finding('nothing-found', 97, 'This computer sees no Hailo device, and HailoRT is not installed', 'Start with the device: without it the software has nothing to talk to.',
-                       [note('Shut down, connect the module or stick, and run hailo-doctor again. A UGen300 needs a USB-C port with 3 A.'),
+                       [note('Shut down, connect the module or stick, and run hailo-doctor again. A UGen300 wants a USB-C port with 3 A. With 1.5 A it works, but HailoRT warns that it may be slower.'),
                         look('Get-PnpDevice -PresentOnly | Where-Object InstanceId -match "VEN_1E60|VID_0B05&PID_1D6F"' if on_windows(f) else 'lspci -nn | grep 1e60; lsusb | grep 0b05:1d6f')],
                        f.lines('no Hailo device|hailortcli was not found'))
     if seen and not tool:
@@ -36,7 +36,7 @@ def nothing_here(f):
     windows, stick = f.has('^no Hailo device in Device Manager'), 'hailort-usb-driver' in f.packages
     if not seen and (windows or stick and f.lspci_hailo is not True):
         return Finding('device-gone', 95, 'HailoRT is installed, but ' + ('Windows' if windows else 'this computer') + ' sees no Hailo device', 'The software cannot be the reason: the device does not even show up in ' + ('Device Manager.' if windows else 'lsusb.'),
-                       [note('Unplug the device, wait 10 seconds and plug it in again, straight into the computer and not through a hub. A UGen300 needs a USB-C port with 3 A.'),
+                       [note('Unplug the device, wait 10 seconds and plug it in again, straight into the computer and not through a hub. The port should give 3 A. With 1.5 A a UGen300 works, but HailoRT warns that it may be slower.'),
                         note('Still nothing? Try the other end of the cable, another cable and another port. An M.2 card: shut down before you touch it.'), look('hailortcli scan')],
                        f.lines('no Hailo device|devices? not found|hailort-usb-driver'))
     return None
@@ -92,5 +92,5 @@ def model_for_another_chip(f):
         made_for = set(re.findall(r'HAILO\w+', m.group(1))) if m else set()
         if made_for and chip.group(1) not in made_for and not (chip.group(1) == 'HAILO8' and 'HAILO8L' in made_for):       # an 8L model also runs on a Hailo-8
             return Finding('hef-wrong-chip', 97, f'{name} was built for {", ".join(sorted(made_for))}, but this chip is a {chip.group(1)}', 'A HEF file only runs on the chip type it was compiled for.',
-                           [note('Download the same model for your chip from https://github.com/hailo-ai/hailo_model_zoo (v2.x for Hailo-8/8L, v5.x for Hailo-10H), or compile it again for your chip.')], [chip.group(0), m.group(0)])
+                           [note('Download the same model for your chip from https://github.com/hailo-ai/hailo_model_zoo (v2.x for Hailo-8/8L, v5.x for Hailo-10H), or compile it again for your chip.')], [chip.group(0), m.group(0)], forum(4917))
     return None
