@@ -5,6 +5,9 @@ from .facts import ver
 
 @rule
 def driver_build(f):
+    if 'wsl' in f.systems and f.has(r'driver'):
+        return Finding('wsl-driver', 82, 'The Hailo driver cannot be used in WSL2', 'WSL2 has its own kernel and does not pass PCIe devices on. HailoRT with the driver belongs on the computer that has the chip.',
+                       [note('Use WSL2 only for the Dataflow Compiler and the Model Zoo. Install HailoRT for Windows, or Linux without WSL, to run a model on the chip.')], f.lines('wsl|driver'), forum(1697), 'limit')
     if not f.has(r'Failed to install PCIe driver to the DKMS tree|del_timer_sync|implicit declaration of function|DKMS(?!\.conf)[^\n]{0,60}(?:fail|error)|hailort-pcie-driver[^\n]{0,120}(?:exit status|post-installation)|kernel headers?[^\n]{0,60}(?:not found|cannot be found|missing)|(?:build|compil)\w*[^\n]{0,30}(?:pcie )?driver[^\n]{0,40}(?:fail|error)|pcie driver install\w*[^\n]{0,10}(?:fail|error)'):
         return None
     k, d = ver(f.kernel) if f.kernel else None, ver(f.driver) if f.driver else None
@@ -34,8 +37,8 @@ def secure_boot(f):
     if not key and f.has(r'_pci: [^\n]*\(loaded\)$'):
         return None         # Secure Boot is on, and the driver is signed and running
     if key or (f.has(r'secure ?boot (?:is )?enabled|with secure ?boot|secure ?boot check|secure ?boot mode') and f.has(r'fail|error|not (?:load|install)|install[^\n]{0,30}driver')):
-        return Finding('secure-boot', 90 if key else 72, 'Secure Boot refuses the Hailo driver because it is not signed', 'The driver is built on your machine, so the firmware of the PC does not trust it.',
-                       [look('mokutil --sb-state'), note('Either sign the module with your own MOK key and enroll it, or turn Secure Boot off in the BIOS.')], f.lines(r'secure ?boot|key'), forum(17701))
+        return Finding('secure-boot', 90 if key else 64, 'Secure Boot refuses the Hailo driver because it is not signed' if key else 'Secure Boot may be in the way of the Hailo driver', 'The driver is built on your machine, so the firmware of the PC does not trust it.',
+                       [look('mokutil --sb-state; cat /etc/os-release'), note('Is it the check of the Hailo package that fails? Then the operating system can be too new for it: HailoRT 4.23.0 does not support Ubuntu 25.04.'), note('Either sign the module with your own MOK key and enroll it, or turn Secure Boot off in the BIOS.')], f.lines(r'secure ?boot|key'), forum(17701))
     return None
 
 
@@ -48,6 +51,9 @@ def firmware_file_missing(f):
                        'The chip has no firmware of its own: the driver sends it at every start. Either the file in /lib/firmware/hailo is missing or a dead link, '
                        'or the file is fine and the driver loaded too early in the boot, before the disk with the file was ready.',
                        [look('ls -lLR /lib/firmware/hailo/'),
+                        look(f'modinfo -n {mod}; modinfo -F version {mod}   # a path below kernel/drivers is the older driver of the kernel package, not the one you installed'),
+                        note('The older one is loaded? Its firmware file is not there after you installed another version. Move that file away, then run:'),
+                        change('sudo depmod -a && sudo update-initramfs -u && sudo reboot   # only after you moved the older driver file away'),
                         change(f'sudo modprobe -r {mod} && sudo modprobe {mod}'), look('ls /dev/hailo* /dev/h1x*'),
                         note('A device file appears now? Then the firmware is fine and only the first load came too early. Shut down, take the power away for a few minutes and start again.'),
                         note('File missing? Install the driver package again: it brings the firmware files of its own version.' if ten else
@@ -80,7 +86,7 @@ def firmware_boot(f):
 @rule
 def link_down_after_fw(f):
     down = f.has(r'pcie? ?link[^.\n]{0,20}(?:down|disconnect|drop|lost)') and f.has(r'Firmware (?:Batch )?loaded|SOC Firmware|after (?:the )?firmware|hailo1x: Init')
-    asleep = f.has(r'D3hot|D3cold|no_power_mode|D3 wake')
+    asleep = f.has(r'^(?![^\n]*(?:nvidia|nvme|amdgpu|xhci|iwlwifi))[^\n]*(?:D3hot|D3cold|no_power_mode|D3 wake)')
     if f.family != '10' or not (down or asleep):
         return None
     fatal = f.has(r'DPC: containment|severity=Uncorrected|severity=Uncorrectable|Surprise Down|\bSDES\b')
@@ -98,18 +104,20 @@ def link_down_after_fw(f):
 def virtual_machine(f):
     if {'vm', 'proxmox'} & f.systems and f.has(r'vfio|pass ?through|passed? (?:it )?through|\bVM\b') and f.has(r'reset|crash|hard|reboot|fail|hang|\bFLR\b|\bFTR\b|not work') and not f.has('hailo1x'):
         old = f.driver and ver(f.driver) < (4, 20, 0)
-        return Finding('vm-passthrough', 78, 'The hypervisor resets the chip in a way it does not support (PCIe passthrough)',
-                       'With passthrough the host sends a function-level reset (FLR).' + (f' Driver {f.driver} also fails in passthrough; 4.21 and 4.24 were reported as working.' if old else ''),
-                       ([note('Move driver and library in the guest to 4.21 or newer, both the same version. One user tried every setting of the host first, and only this helped.')] if old else []) +
+        return Finding('vm-passthrough', 66, 'The chip does not survive being handed to a virtual machine (PCIe passthrough)',
+                       'With passthrough the host resets the chip and the PCIe link drops for a moment. Old drivers, the hypervisor and some BIOS settings do not handle that.' + (f' Driver {f.driver} also fails in passthrough; 4.21 and 4.24 were reported as working.' if old else ''),
+                       ([note('Move driver and library in the guest to 4.21 or newer, both the same version. One user tried every setting of the host first, and only this helped.')] if old else [look('modinfo -F version hailo_pci   # in the guest: older than 4.21 did not work in passthrough')]) +
+                       [note('Works once and not after a restart of the guest? The function-level reset (FLR) can leave the chip in a half-started state. One user got it reliable by resetting the PCIe bridge above the chip on the host instead.'),
+                        note('Does the whole host restart? Turn on hotplug for the PCIe slot in the BIOS: one server board treated the lost link as a fatal error.')] +
                        [note('On Proxmox, connect the device through a pcie-root-port with hotplug=off (the lines are in the thread), or use an LXC container with /dev/hailo0 instead of a VM.')],
-                       f.lines(r'vfio|pass ?through|reset'), forum(14844, 19579))
+                       f.lines(r'vfio|pass ?through|reset'), forum(14844, 19579, 17557))
     return None
 
 
 @rule
 def not_on_pcie(f):
-    prose = f.has(r"(?:not|n't|never|nothing|no longer|cannot|nor)[^.\n]{0,50}\blspci\b|\blspci\b[^.\n]{0,60}(?:not (?:show|list|see|detect|recogni)|n't (?:show|list|see|detect)|nothing|empty|no (?:hailo|device))|link down")
-    if f.lspci_hailo or f.has('0b05:1d6f') or not (f.lspci_hailo is False or prose):
+    prose = f.has(r"(?:not|n't|never|nothing|no longer|cannot|nor)[^.\n]{0,50}\blspci\b|\blspci\b[^.\n]{0,60}(?:not (?:show|list|see|detect|recogni)|n't (?:show|list|see|detect)|nothing|empty|no (?:hailo|device))|pcie?[^\n]{0,40}link down")
+    if f.lspci_hailo or f.firmware or f.has(r'0b05:1d6f|VID_0B05&PID_1D6F') or not (f.lspci_hailo is False or prose):
         return None
     if f.family != '10' and f.has(r'usb[^\n]{0,30}(?:nvme|m\.?2)[^\n]{0,30}(?:adapter|enclosure)|(?:nvme|m\.?2)[^\n]{0,20}\busb'):
         return Finding('usb-nvme-adapter', 80, 'A USB-to-NVMe adapter cannot carry a Hailo M.2 module', 'These adapters turn USB into disk commands. The Hailo chip needs real PCIe, which only Thunderbolt or USB4 enclosures pass on.',
@@ -128,17 +136,17 @@ def not_on_pcie(f):
 
 @rule
 def adapter_card(f):
-    if not f.status and not f.lspci_hailo and f.has(r'bifurcat|pcie switch|adapter|expan(?:der|ds|sion)|pcie card|riser') and f.has(r'only (?:one|the|works?|sees?)|does ?n.t work|does not work|do not work|not (?:work|detect|being detected)|no power|what (?:pcie )?card|which (?:pcie )?(?:card|adapter)|compatib') \
+    if not f.status and not f.lspci_hailo and not f.has('^== system$') and f.has(r'bifurcat|pcie switch|adapter|expan(?:der|ds|sion)|pcie card|riser') and f.has(r'only (?:one|the|works?|sees?)|does ?n.t work|does not work|do not work|not (?:work|detect|being detected)|no power|what (?:pcie )?card|which (?:pcie )?(?:card|adapter)|compatib') \
             and f.has(r'(?:2|3|4|8|two|four|eight|several|multiple|bunch of)[^\n]{0,30}(?:hailo|module|ch\b|channel|slot|hat|m\.2)|B\+M|A\+E|m\.2'):
-        return Finding('pcie-adapter', 70, 'The adapter or slot, not the Hailo module, decides what works here',
+        return Finding('pcie-adapter', 64, 'The adapter or slot, not the Hailo module, decides what works here',
                        'Several modules in one slot need bifurcation support in the BIOS, or a card with its own PCIe switch chip. A single module needs a slot or adapter that passes on PCIe, not SATA.',
-                       [look('lspci -tv'), note('Test each module alone in a slot that works. If the host cannot split its lanes, use a card with a PCIe switch chip.')], f.lines(r'adapter|expan|slot|power'), forum(19237, 19020, 19571))
+                       [look('lspci -tv'), note('Test each module alone in a slot that works. If the host cannot split its lanes, use a card with a PCIe switch chip. The AI HAT+ is not made to share the one lane of a Raspberry Pi 5: move the other device to USB.')], f.lines(r'adapter|expan|slot|power'), forum(19237, 19020, 19571))
     return None
 
 
 @rule
 def driver_not_loaded(f):
-    if f.lspci_hailo is False or not (64 in f.status or f.has(r"Can't find hailo(?:rt)? (?:pcie|driver) class|driver (?:is |was )?not (?:installed|found|loaded)|Failed listing hailo devices")):
+    if f.lspci_hailo is False or f.has(r'emulat(?:e|or|ion)') or not (64 in f.status or f.has(r"Can't find hailo(?:rt)? (?:pcie|driver) class|(?:hailo|pcie?)[^\n]{0,40}driver (?:is |was )?not (?:installed|found|loaded)|(?<!nvidia )(?<!cuda )(?<!gpu )\bdriver (?:is |was )?not (?:installed|loaded)|Failed listing hailo devices")):
         return None
     upd = f.has(r'(?:after|since|just)[^.\n]{0,60}(?:updat|upgrad|new kernel)|updated? (?:my|the|kernel|raspberry)|kernel (?:was )?(?:update|upgrade)')
     if f.lspci_hailo:
@@ -148,7 +156,8 @@ def driver_not_loaded(f):
     if upd:
         why = 'After a kernel update the driver has to be built again. ' + why
     return Finding('driver-not-loaded', 86 if f.lspci_hailo else 72, 'The Hailo driver is not running' + (' for the new kernel' if upd else ''), why,
-                   [look('lspci -nn | grep 1e60   # no line = cable, slot or power'), look('uname -r; dkms status; lsmod | grep hailo; sudo dmesg | grep -i hailo')] + reinstall(f),
+                   [look('lspci -nn | grep 1e60')] + ([] if f.lspci_hailo else [note('No line? Then a new driver does not help: seat the module and its cable again, fasten the screw, and check the slot and the power.')])
+                   + [look('uname -r; dkms status; lsmod | grep hailo; sudo dmesg | grep -i hailo')] + ([] if f.lspci_hailo else [note('A line with 1e60? Then only the driver is missing:')]) + reinstall(f),
                    f.lines(r"Can't find hailo|NOT_INSTALLED|not installed|not found"), forum(564, 7954, 11814, 18278))
 
 

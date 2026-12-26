@@ -19,7 +19,7 @@ def find_vma(f):
 def pi_kernel_deadlock(f):
     k = ver(f.kernel) if f.kernel else None
     sure = f.has(r'get_user_pages failed with -4|hailo[^\n]*blocked for more than')
-    likely = k and (6, 12, 21) <= k < (6, 12, 60) and 'rpi' in f.systems and f.family == '8' and f.has(r'freez|lock(?:s|ed)? ?up|hang|stuck|second time') and f.library and ver(f.library) <= (4, 20, 1)
+    likely = k and (6, 12, 21) <= k < (6, 12, 60) and 'rpi' in f.systems and f.family == '8' and f.has(r'freez|lock(?:s|ed)? ?up|\bh[au]ng|stuck|second time') and f.library and ver(f.library) <= (4, 20, 1)
     if sure or likely:
         return Finding('driver-deadlock', 84 if sure else 74, 'The 4.20 driver locks up on Raspberry Pi kernels after 6.12.20', 'The first run works, a later one hangs inside the driver until you reboot.',
                        [look('uname -r; modinfo -F version hailo_pci'), note('Move to the current hailo-all package (4.23), which needs Raspberry Pi OS Trixie. If you must stay on 4.20, go back to kernel 6.12.20 or 6.6.')],
@@ -91,7 +91,7 @@ def llama_loop(f):
 
 @rule
 def device_busy(f):
-    if not {73, 74} & set(f.status) and not f.has(r'not enough free devices|device (?:is )?(?:already )?in use'):
+    if not {73, 74} & set(f.status) and not f.has(r'not enough free devices|(?:hailo|pcie?|chip|accelerator|\bh1x\b)[^\n]{0,40}(?:is )?(?:already )?in use(?!\W{0,2}(?:false|no\b))'):
         return None
     if 73 not in f.status and (_live(f) and not _seen(f) or f.lspci_hailo is False and not _usb(f)):
         return None         # no free device because there is none
@@ -100,7 +100,7 @@ def device_busy(f):
     return Finding('device-busy', 90, 'The program asks for more Hailo devices than you have' if multi else 'Something else already holds the chip: another program, or another VDevice in the same program',
                    'One chip gives out one VDevice at a time.',
                    [look('sudo lsof /dev/hailo0 /dev/h1x-0 2>/dev/null; ps aux | grep -i hailo'), note('Stop the other program (rpicam-apps, Frigate, hailo-ollama, a crashed run).'),
-                    note('Several models in one program: create one VDevice and configure all models on it. Several programs: give them the same group_id "SHARED".')],
+                    note('Several models in one program: create one VDevice and configure all models on it. Several programs: give them the same group_id "SHARED".'), note('An example with "multi device" in its name needs two chips. With one chip use a single-device example.')],
                    f.lines(r'free devices|IN_USE|OUT_OF_PHYSICAL'), forum(17635, 1224, 18871))
 
 
@@ -142,10 +142,10 @@ def buffer_size(f):
         return None
     out = (m.group(1) or '').lower() == 'output'
     if out:
-        why, fix = 'HailoRT compares bytes, not shapes. A factor of 4 means float32 output into a uint8 array.', 'Create the array with the data type of the stream: float32 for NMS output.'
+        why, fix = 'HailoRT compares bytes, not shapes. A factor of 4 means float32 output into a uint8 array.', 'Create the array with the data type of the stream (float32 for NMS output), or set format_type of the stream to the type you want.'
     else:
-        why, fix = 'HailoRT compares bytes, not shapes. 0 bytes means the frame is empty or not a contiguous numpy array.', 'Resize the frame to the input shape of the HEF, then pass np.ascontiguousarray(frame) with the expected data type.'
-    return Finding('buffer-size', 88, f'The {"output" if out else "input"} array has the wrong size or data type', why, [look('hailortcli parse-hef <model.hef>   # shapes and formats'), note(fix)], f.lines('buffer size|Memory size'), forum(13191, 1338, 5484))
+        why, fix = 'HailoRT compares bytes, not shapes. 0 bytes means the frame is empty or not a contiguous numpy array.', 'Resize the frame to the input shape of the HEF and pass np.ascontiguousarray(frame) with the data type that format_type of the stream names. infer() also wants a batch axis in front: np.expand_dims(frame, 0).'
+    return Finding('buffer-size', 88, f'The {"output" if out else "input"} array does not have the size, data type or batch axis that HailoRT expects', why, [look('hailortcli parse-hef <model.hef>   # shapes and formats'), note(fix)], f.lines('buffer size|Memory size'), forum(13191, 1338, 5484))
 
 
 @rule

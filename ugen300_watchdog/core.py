@@ -68,6 +68,15 @@ def _pack(message):
         return bytes(view)
 
 
+def _forget_tracker():
+    """Python 3.13 and newer on Linux wait at the end of the app for a helper process, and that helper waits for every child."""
+    try:
+        from multiprocessing import resource_tracker
+        resource_tracker._resource_tracker._pid = None
+    except Exception:
+        pass
+
+
 def _build(factory, kwargs):
     mod, fn = factory.split(':')
     return getattr(importlib.import_module(mod), fn)(**kwargs)
@@ -120,7 +129,7 @@ class ChipProcess:
         self.budgets = {'__thermal__': 5.0, **(budgets or {})}
         self.default_budget_s, self.release_s = default_budget_s, release_s
         self.wait_s = {'__thermal__': 1.0, **(wait_s or {})}
-        self.slot = threading.Lock()
+        self.slot, self._sending = threading.Lock(), threading.Lock()
         self.ids = itertools.count(1)
         self._behind = 0.0      # until then the child may still work on a call whose caller was interrupted
         self.dead, self.why_dead, self.unkillable = False, None, False
@@ -152,6 +161,7 @@ class ChipProcess:
             self.unkillable = self.proc.is_alive()  # Linux: stuck inside a driver call, holds the device until a reboot
             if self.unkillable:
                 mp.process._children.discard(self.proc)     # otherwise multiprocessing waits for it for ever when the app ends
+                _forget_tracker()
         except Exception:
             pass
 
@@ -162,7 +172,8 @@ class ChipProcess:
 
     def _send(self, buf):
         try:
-            self.conn.send_bytes(buf)
+            with self._sending:     # after an interrupted call its input may still be on the way
+                self.conn.send_bytes(buf)
         except OSError:
             pass        # the child is gone, the caller sees it in poll()
 
@@ -300,6 +311,15 @@ class Supervisor:
             return
         self._start_remaker(old)
 
+    def retry(self):
+        """Try the chip again after health()['gave_up'], for example when somebody has re-plugged it. Runs in the background."""
+        with self._lock:
+            if not self.gave_up or self.remake is None or self._released:
+                return False
+            self.gave_up, self.failures_at = False, []
+        self._start_remaker(self.primary)
+        return True
+
     def _start_remaker(self, old):
         # primary_failed lets only one failure through, so there is never a second loop at work.
         self._remaker = threading.Thread(target=self._remake_loop, args=(old,), name='chip-restart', daemon=True)
@@ -398,7 +418,7 @@ class Supervisor:
     def call(self, method, *args, **kw):
         """The chip if it is up (and not hot, for offload methods); otherwise the CPU spare."""
         failed = None
-        if not self.primary_failed and not (self.hot and method in self.offload):
+        if not self.primary_failed and not (self.hot and method in self.offload and self.spare is not None):      # a hot chip is better than no answer
             wait_s = self.hedge_s.get(method)
             try:
                 if wait_s and self.spare is not None:
@@ -421,7 +441,7 @@ class Supervisor:
         return {'serving': 'host CPU' if self.primary_failed else 'chip', 'gave_up': self.gave_up, 'hot': self.hot,
                 'wedged': self.wedged, 'failed_restarts': self.failed_restarts, 'restart_error': self.restart_error,
                 'recoveries': self.recoveries, 'last_failure': self.last_failure, 'last_recovery_s': self.last_recovery_s,
-                'hedged': self.hedged, 'consecutive_errors': self.errors, 'spare_ready': self.spare is not None,
+                'hedged': dict(self.hedged), 'consecutive_errors': dict(self.errors), 'spare_ready': self.spare is not None,
                 'spare_error': self.spare_error,
                 'restarting': self._remaker is not None and self._remaker.is_alive()}
 
@@ -437,11 +457,13 @@ class Supervisor:
 
 class Watch:
     """Every `every_s`, when no call ran in the last `idle_s`: read the chip temperature (the heartbeat).
+    An app that never pauses gets a reading between two calls when the last one is `busy_every_s` old.
     A dead child is replaced before the next call. hot_c / cool_c switch supervisor.hot (offload to the CPU)."""
 
-    def __init__(self, supervisor, every_s=10.0, idle_s=5.0, hot_c=85.0, cool_c=80.0, keep=720, start=True):
+    def __init__(self, supervisor, every_s=10.0, idle_s=5.0, hot_c=85.0, cool_c=80.0, keep=720, start=True, busy_every_s=30.0):
         self.sup, self.every_s, self.idle_s, self.hot_c, self.cool_c, self.keep = supervisor, every_s, idle_s, hot_c, cool_c, keep
         self.log, self.found_dead = [], 0
+        self.busy_every_s, self._read_at = busy_every_s, time.monotonic()
         self._stop = threading.Event()
         if start:
             threading.Thread(target=self._run, name='chip-watch', daemon=True).start()
@@ -455,7 +477,8 @@ class Watch:
 
     def tick(self):
         sup = self.sup
-        if sup.primary_failed or time.monotonic() - sup.primary.last_call < self.idle_s:
+        now = time.monotonic()
+        if sup.primary_failed or now - sup.primary.last_call < self.idle_s and now - self._read_at < self.busy_every_s:
             return
         try:
             t = sup.primary.thermal()
@@ -469,6 +492,7 @@ class Watch:
             t = {'error': repr(exc)[:200]}
         if not isinstance(t, dict):
             t = {'error': f'thermal() returned {t!r}'[:200]}
+        self._read_at = time.monotonic()
         self.log = (self.log + [t])[-self.keep:]
         top = t.get('max_c')
         if (top is not None and top >= self.hot_c) or t.get('throttling_on'):

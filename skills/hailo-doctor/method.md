@@ -1,7 +1,7 @@
 # How to find the cause
 
 1. Read the person's own words first: what did they do, what did they expect, what changed last (update, new kernel, new board, new model)?
-2. Read the output of `hailo-doctor`. It matches exact messages and version numbers, so `score` 90 and more is nearly always right. It does not understand sentences: if the finding does not fit what the person describes, drop it.
+2. Read the output of `hailo-doctor`. It matches messages and version numbers and does not understand sentences. A finding with `confidence` "stated" repeats what a message says, which is not always the root of the problem. "possible" is a guess. If a finding does not fit what the person describes, drop it.
 3. No fitting finding? Look through the causes in `causes.md` for one that explains **every** symptom in the report, not just one word of it.
 4. Still nothing? Use your own knowledge of Linux, Python, Docker and GStreamer. Many reports are not about Hailo at all: a wrong path, a missing Python package, a bug in the person's code, a camera setting.
 5. The first error in a log is the cause, later ones are its consequences. "Failed to write file hailo8_board_cfg.bin" is always harmless.

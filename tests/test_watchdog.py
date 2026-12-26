@@ -1,6 +1,7 @@
 """Plumbing tests with a stand-in chip (no UGen300 needed). Run: python -m unittest discover -s tests"""
 import gc
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -182,9 +183,22 @@ class SupervisorTest(unittest.TestCase):
             time.sleep(1)
             self.assertTrue(sup.health()['gave_up'])
             self.assertEqual(sup.call('run', 'x')['by'], 'cpu')
+            self.assertTrue(sup.retry())        # somebody has re-plugged it
+            self.assertFalse(sup.retry())
+            wait_up(sup)
+            self.assertNotEqual(sup.call('run', 'x')['by'], 'cpu')
         finally:
             sup.release()
 
+    def test_a_hot_chip_is_used_while_there_is_no_spare(self):
+        def spare():
+            raise RuntimeError('no CPU model here')
+        sup = Supervisor(chip(), spare, offload={'run'})
+        try:
+            sup.hot = True
+            self.assertNotEqual(sup.call('run', 'x')['by'], 'cpu')
+        finally:
+            sup.release()
 
     def test_wedged_chip_is_reported_then_comes_back(self):
         plugged, told = {'in': False}, []
@@ -235,6 +249,26 @@ class SupervisorTest(unittest.TestCase):
         finally:
             really_kill()
             sup.release()
+
+    def test_the_app_ends_although_the_child_cannot_be_killed(self):
+        """Python 3.13 and newer on Linux waited for the stuck child for ever."""
+        app = Path(tempfile.mkdtemp()) / 'app.py'
+        app.write_text("""import time
+from ugen300_watchdog import ChipHung, ChipProcess
+if __name__ == '__main__':
+    c = ChipProcess('fake_chip:build', budgets={'echo': 0.5})
+    c.proc.kill = lambda: None
+    try:
+        c.call('echo', 1, 25)
+    except ChipHung:
+        print('stuck', c.unkillable)
+""")
+        t0, said = time.time(), app.with_name('said.txt')
+        with open(said, 'wb') as f:         # not a pipe: the stuck child would keep it open
+            subprocess.run([sys.executable, str(app)], env=dict(os.environ, PYTHONPATH=os.pathsep.join([str(HERE.parent), str(HERE)])),
+                           stdout=f, stderr=subprocess.DEVNULL, timeout=60)
+        self.assertEqual(said.read_text().split(), ['stuck', 'True'])
+        self.assertLess(time.time() - t0, 20)
 
     def test_calls_in_the_way_of_each_other_are_not_a_fault(self):
         sup = Supervisor(ChipProcess('fake_chip:build', budgets={'echo': 9}, wait_s={'echo': 0}), Cpu2, remake=chip, max_busy=2)
@@ -378,6 +412,12 @@ class WatchTest(unittest.TestCase):
             sup.call('run', 'x')
             w.tick()
             self.assertEqual(w.log, [])
+            w._read_at -= w.busy_every_s        # an app that never pauses still gets a reading now and then
+            w.tick()
+            self.assertEqual(len(w.log), 1)
+            sup.call('run', 'x')
+            w.tick()
+            self.assertEqual(len(w.log), 1)
         finally:
             sup.release()
 

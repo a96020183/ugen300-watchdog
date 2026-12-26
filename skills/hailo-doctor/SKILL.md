@@ -5,16 +5,18 @@ description: Find out why a Hailo-8, Hailo-8L, Hailo-10H, Raspberry Pi AI HAT+ o
 
 # hailo-doctor
 
-Hailo has two product lines that do not mix: Hailo-8/8L use HailoRT 4.x (driver `hailo_pci`), Hailo-10H uses HailoRT 5.x (driver `hailo1x_pci`). Most bad advice comes from mixing them. Run the tool first; do not answer from memory.
+Hailo has two product lines that do not mix: Hailo-8/8L use HailoRT 4.x (driver `hailo_pci`), Hailo-10H uses HailoRT 5.x (driver `hailo1x_pci`). Advice for one line is wrong for the other. Run the tool first; do not answer from memory.
 
 ## Steps
 
 1. On the computer with the chip: `hailo-doctor --json`. For pasted output: save it to a file and run `hailo-doctor --text FILE --json`.
-   Not installed? `pip install git+https://github.com/a96020183/ugen300-watchdog` (`pipx install ...` on Raspberry Pi OS and other systems that refuse pip), or in a clone of the repository `python -m hailo_doctor`.
+   Not installed? Nothing has to be: `git clone --depth 1 https://github.com/a96020183/ugen300-watchdog`, then `python3 -m hailo_doctor` in that folder. Ask the user before you install anything (`pipx install git+https://github.com/a96020183/ugen300-watchdog`).
    A program fails? `hailo-doctor --run <the command>` runs it and writes hailo-report.md with the output, the HailoRT log and the chip the model file was built for. Ask before you run a command that the user has not run already.
 2. Read `verdict`:
    - `healthy`: the installation is fine. Look at the user's own code.
-   - `diagnosis`: use `findings[0]`. `score` 90 and more: the message itself says it. 60 to 89: the usual cause, so confirm it with the `look` steps before changing anything.
+   - `diagnosis`: start with `findings[0]` and look at its `confidence`.
+     - `stated`: the message itself says this. What led to it can still be something else, so compare it with what the user did last.
+     - `possible`: a guess from similar reports. Tell the user that it is one, and confirm it with the `look` steps before anything is changed.
    - `unknown`: say that you do not know yet. Ask for the commands in `missing`, run the tool again with their output. `hints` are only ideas.
    - `out-of-scope`: the question is about compiling a model. Use the Hailo Model Zoo and Dataflow Compiler guides.
 3. Steps have a `kind`:

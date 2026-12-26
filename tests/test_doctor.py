@@ -7,6 +7,7 @@ import io
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -16,7 +17,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-from hailo_doctor import __main__ as cli, collect, diagnose, report, runner  # noqa: E402
+from hailo_doctor import __main__ as cli, collect, diagnose, engine, report, runner  # noqa: E402
 from hailo_doctor.base import RULES  # noqa: E402
 from hailo_doctor.facts import parse  # noqa: E402
 
@@ -68,6 +69,10 @@ CASES = [   # (expected id, text)
     ('needs-hef', 'I installed the Hailo-8 in Windows and PyTorch. But the python script does not see the accelerator.'),
     ('rpicam-stage', 'No post processing stage found for "object_detect_draw_cv"\nhailo'),
     ('camera-name', "ERROR: from element /GstPipeline:pipeline0/GstLibcameraSrc: Could not find a camera named 'imx708_wide'. hailonet"),
+    ('hailort-missing', "[info] HailoRT Version: Not Installed\nModuleNotFoundError: No module named 'hailo_platform'"),
+    ('binding-broken', "ModuleNotFoundError: No module named 'hailo_platform.pyhailort._pyhailort'"),
+    ('hef-incomplete', '[HailoRT] [error] HEF file length does not match'),
+    ('wsl-driver', 'WSL2, Ubuntu 22.04: Failed to install PCIe driver to the DKMS tree of hailort-pcie-driver'),
 ]
 
 
@@ -76,7 +81,18 @@ def best(text):
     return d.best.id if d.best else None
 
 
+def tearDownModule():
+    assert not engine.FAILED, engine.FAILED
+
+
 class Diagnosis(unittest.TestCase):
+    def test_one_broken_rule_does_not_stop_the_others(self):
+        def broken(f):
+            raise KeyError('x')
+        with mock.patch.object(engine, 'RULES', [broken] + engine.RULES), mock.patch.object(engine, 'FAILED', []), contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(best('HAILO_DEVICE_IN_USE(73)'), 'device-busy')
+            self.assertIn('"broken" failed', err.getvalue())
+
     def test_known_messages(self):
         for want, text in CASES:
             with self.subTest(want):
@@ -87,6 +103,30 @@ class Diagnosis(unittest.TestCase):
             with self.subTest(text[:20]):
                 self.assertIsNone(best(text))
         self.assertTrue(diagnose('My Hailo does not work').missing)
+
+    def test_a_guess_is_called_a_guess(self):
+        said = diagnose(CASES[0][1])
+        self.assertEqual(said.to_dict()['findings'][0]['confidence'], 'stated')
+        self.assertNotIn('guess', report.as_text(said))
+        d = diagnose('Driver and library version mismatch, my Hailo-8 does not start')
+        self.assertEqual(d.to_dict()['findings'][0]['confidence'], 'possible')
+        self.assertIn('Possible cause: ', report.as_text(d))
+        self.assertIn('This is a guess', report.as_text(d))
+
+    def test_text_about_something_else_gets_no_diagnosis(self):
+        text = 'Raspberry Pi 5 with a dual board: both the SSD and the network card are not detected behind the PCIe switch'
+        self.assertIsNone(best(text))
+        self.assertIsNone(best('rpicam-apps build summary\n    enable_hailo         : disabled\n' + text))
+
+    def test_a_harmless_line_is_not_a_cause(self):
+        d = diagnose('hailo 0001:01:00.0: Failed to write file hailo/hailo8_board_cfg.bin')
+        self.assertIsNone(d.best)
+        self.assertIn('Not the cause: ', report.as_text(d))
+
+    def test_another_board_is_not_raspberry_pi_os(self):
+        text = 'I followed the Raspberry Pi guide on my Orange Pi 5 Plus: E: Unable to locate package hailo-all'
+        self.assertEqual(best(text), 'package-only-on-pi')
+        self.assertFalse(any('hailo-all' in x.text for x in diagnose(text).best.steps if x.kind == 'change'))
 
     def test_pasted_source_code_is_not_an_error(self):
         self.assertIsNone(best('try:\n    import hailo\nexcept ImportError:\n    exit("Failed to import hailo python module. Make sure you are in hailo virtual environment.")'))
@@ -120,6 +160,13 @@ class Diagnosis(unittest.TestCase):
                     said = ' '.join(c.value for c in ast.walk(n) if isinstance(c, ast.Constant) and isinstance(c.value, str))
                     self.assertIsNone(words.search(said), f'{path}:{n.lineno}')
 
+    def test_without_a_system_both_ways_to_reinstall_are_named(self):
+        text = '[HailoRT] [error] CHECK failed - Driver version (4.20.0) is different from library version (4.23.0)'
+        steps = lambda t: '\n'.join(s.text for s in diagnose(t).best.steps)      # noqa: E731
+        for t, pi, other in ((text, True, True), (text + '\nRaspberry Pi 5', True, False), (text + '\nUbuntu 24.04', False, True), (text + '\nWindows 11', False, False)):
+            self.assertEqual('--reinstall hailo-all' in steps(t), pi, t)
+            self.assertEqual('dpkg -i' in steps(t), other, t)
+
     def test_nothing_is_deleted_from_the_kernel(self):
         x = diagnose('1e60:45c4\nDriver version (4.23.0) is different from library version (5.3.0)').best
         text = '\n'.join(s.text for s in x.steps)
@@ -141,6 +188,11 @@ class Diagnosis(unittest.TestCase):
         self.assertEqual(best('AI HAT+ 2, HailoRT 5.1.1: every few hours inference stops in all processes. Thread in hailo_vdma_context_wait_for_interrupt'), '10h-stalls')
         self.assertIsNone(best('AI HAT+ 2, HailoRT 5.5.0: thread in hailo_vdma_context_wait_for_interrupt'))
         self.assertEqual(best('Hailo-10H 5.5.0: the device was in D3hot and never came back'), 'pcie-power-saving')
+
+    def test_a_large_model_file_on_an_old_version(self):
+        self.assertEqual(best('UGen300, HailoRT 5.3.0. Loading Qwen3-4B-Instruct-2507.hef: HAILO_HEF_FILE_CORRUPTED(91)'), 'hef-too-big-for-version')
+        for text in ('UGen300, HailoRT 5.5.0. Loading Qwen3-4B-Instruct-2507.hef: HAILO_HEF_FILE_CORRUPTED(91)', 'AI HAT+ HailoRT 4.23.0 yolov8s.hef HAILO_HEF_FILE_CORRUPTED(91)'):
+            self.assertNotEqual(best(text), 'hef-too-big-for-version')
 
     def test_a_very_long_text_does_not_take_minutes(self):
         t0 = time.monotonic()
@@ -274,7 +326,7 @@ class Report(unittest.TestCase):
 
     def test_text_output_marks_changes(self):
         out = report.as_text(diagnose(CASES[0][1]))
-        self.assertIn('Most likely cause', out)
+        self.assertIn('What the output says', out)
         self.assertIn('<- changes the system', out)
         self.assertIn('Source: https://', out)
 
@@ -284,6 +336,22 @@ class Run(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()) as live:
             parts, failed = runner.run_command([sys.executable, '-c', code, *more])
         return dict(parts), failed, live.getvalue()
+
+    def test_why_a_command_was_not_found(self):
+        self.assertIn('env FOO=1', dict(runner.run_command(['FOO=1', 'python'])[0])['result'])
+        self.assertIn('not found', dict(runner.run_command(['no-such-program'])[0])['result'])
+
+    @unittest.skipUnless(shutil.which('gcc') and shutil.which('stdbuf'), 'needs gcc and stdbuf')
+    def test_the_lines_before_a_crash_of_a_c_program(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, 'a.c'), 'w') as f:
+                f.write('#include <stdio.h>\n#include <stdlib.h>\nint main(){puts("before the crash");abort();}')
+            subprocess.run(['gcc', os.path.join(d, 'a.c'), '-o', os.path.join(d, 'a')], check=True)
+            with contextlib.redirect_stdout(io.StringIO()):
+                parts, failed = runner.run_command([os.path.join(d, 'a')])
+        self.assertTrue(failed)
+        self.assertIn('before the crash', dict(parts)['output'])
+        self.assertIn('SIGABRT', dict(parts)['result'])
 
     def test_command_output_and_exit_code_are_kept(self):
         d, failed, live = self.go('import sys; print("one"); print("HAILO_TIMEOUT(4)", file=sys.stderr); sys.exit(3)', '--hef', 'gone.hef')
@@ -387,6 +455,53 @@ class CommandLine(unittest.TestCase):
                     f.write(CASES[0][1])
                 out = json.loads(self.run_cli('--text', p, '--json'))
             self.assertEqual((out['verdict'], out['findings'][0]['id']), ('diagnosis', 'driver-library-mismatch'))
+
+    def test_ctrl_c_during_the_check_does_not_cost_the_report(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(collect, 'sections', side_effect=KeyboardInterrupt):
+            p = os.path.join(d, 'r.md')
+            self.run_cli('--report', p, '--run', sys.executable, '-c', 'print("kept 123")')
+            with open(p, encoding='utf-8') as f:
+                text = f.read()
+        self.assertIn('kept 123', text)
+        self.assertIn('stopped with Ctrl+C', text)
+
+    def test_json_and_a_report_file_together(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(collect, 'sections', lambda p=None: [('system', 'Debian')]):
+            p = os.path.join(d, 'r.md')
+            out = json.loads(self.run_cli('--json', '--report', p))
+            self.assertTrue(os.path.getsize(p))
+        self.assertTrue(out['report_file'])
+
+    def test_a_file_name_that_is_not_text(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = cli._save(os.path.join(d, 'r.md'), 'caf\udce9.mp4')
+            self.assertTrue(os.path.getsize(p))
+
+    def test_a_healthy_report_of_somebody_else(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'r.md')
+            with open(p, 'w', encoding='utf-8') as f:
+                f.write(report.markdown(PI_OK, 'x'))
+            self.assertIn('No problem found', self.run_cli('--text', p))
+            self.assertEqual(json.loads(self.run_cli('--text', p, '--json'))['verdict'], 'healthy')
+
+    def test_backticks_in_the_output_do_not_end_the_block(self):
+        self.assertIn('\n`````text\n', report.markdown('a\n````\nb', 'x'))
+
+    def test_a_reader_that_goes_away(self):
+        """hailo-doctor --run ... | head -1: the program must not block, and the report must be written."""
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'r.md')
+            root = os.path.dirname(os.path.dirname(os.path.abspath(collect.__file__)))
+            q = subprocess.Popen([sys.executable, '-m', 'hailo_doctor', '--report', p, '--run', sys.executable, '-c', 'for i in range(60000): print("line", i)'],
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=root)
+            q.stdout.readline()
+            q.stdout.close()
+            err = q.stderr.read()
+            q.stderr.close()
+            self.assertEqual((q.wait(100), err), (0, b''))
+            with open(p, encoding='utf-8') as f:
+                self.assertIn('line 59999', f.read())
 
     def test_run_writes_a_report_file(self):
         with tempfile.TemporaryDirectory() as t:

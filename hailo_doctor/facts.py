@@ -14,7 +14,7 @@ V = r'(\d+\.\d+(?:\.\d+)?)'
 _CODE = re.compile(r'^[ \t]*(?:print|exit|sys\.exit|raise|log(?:ging|ger)?\.\w+|parser\.add_argument|std::c(?:out|err)|f?printf|echo)\b *(?:\(|<<|\w+\(|["\'])[^\n]*$', re.M)
 
 
-_HAILO_LINE = re.compile(r'hailo|\bhef\b|\.hef|CHECK_|v(?:device|stream|dma)|network.?group|infer', re.I)
+_HAILO_LINE = re.compile(r'hailo|\bhef\b|CHECK_|v(?:device|stream|dma)|network.?group', re.I)
 MAX_TEXT, MAX_LINE = 2_000_000, 2_000
 
 
@@ -136,7 +136,8 @@ def _versions(t, f):
     f.library = f.library or _first(t, r'HailoRT-CLI version:?\s*' + V, r'libhailort(?:\.so)?[ .:]*(?:version[: ]*)?' + V) or \
         next((_first(p[k], V) for k in ('hailort', 'h10-hailort') if k in p), None) or \
         _first(t, r'\bhailort(?:_|\s*[=:]*\s*(?:version|runtime|library|lib)?[\s:=v]*)' + V, r'HailoRT\W{0,12}(?:version\W{0,6})?v?' + V)
-    f.driver = f.driver or _first(t, r'Init module\. driver version ' + V, r'hailo(?:1x)?_pci[/ ,:v]+' + V) or \
+    inits = re.findall(r'Init module\. driver version ' + V, t, re.I)      # the last one is the driver that runs now
+    f.driver = f.driver or _first(t, r'^hailo(?:1x)?_pci: ' + V + r'[^\n]*\(loaded\)$') or (inits[-1] if inits else None) or _first(t, r'hailo(?:1x)?_pci[/ ,:v]+' + V) or \
         next((_first(p[k], V) for k in ('hailort-pcie-driver', 'h10-hailort-pcie-driver', 'hailo-dkms') if k in p), None) or \
         _first(t, r'hailort-(?:pcie|usb)-driver[_ =:v]+' + V, r'pcie[ -]driver\W{0,4}(?:version\W{0,4})?v?' + V, r'^\W*driver(?: version)?\W{1,4}v?' + V)
     f.firmware = _first(t, r'Firmware Version:\s*' + V)
@@ -171,7 +172,7 @@ def parse(text):
         if name in NUMBER:
             codes.setdefault(NUMBER[name], name)
     for line in t.split('\n'):
-        if _HAILO_LINE.search(line):         # other programs fail with numbers too
+        if _HAILO_LINE.search(re.sub(r'(?<![\w\]])[\w.~-]*(?:/[\w.~-]+)+', '', line)):         # other programs fail with numbers too, also those in a folder with "hailo" in its name
             for n in re.findall(r'(?:failed with status|status ?code|failed with error|HailoRTStatusException)\W{0,4}(\d{1,2})\b', line):
                 codes.setdefault(int(n), None)
     f.names = {k: v for k, v in codes.items() if k}

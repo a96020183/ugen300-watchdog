@@ -1,9 +1,10 @@
 """Text in, diagnosis out."""
 import re
+import sys
 from dataclasses import asdict, dataclass, field
 
 from . import rules_device, rules_install, rules_live, rules_more, rules_running, rules_usage, rules_versions  # noqa: F401  (each file registers its rules)
-from .base import DIAGNOSIS, RULES, note, on_windows
+from .base import DIAGNOSIS, RULES, STATED, note, on_windows
 from .codes import explain
 from .facts import Facts, parse
 
@@ -35,7 +36,7 @@ class Diagnosis:
         f = self.facts
         return {
             'verdict': 'diagnosis' if self.best else 'out-of-scope' if self.about_compiler else 'unknown',
-            'findings': [asdict(x) for x in self.findings], 'hints': [asdict(x) for x in self.hints],
+            'findings': [{**asdict(x), 'confidence': 'stated' if x.score >= STATED else 'possible'} for x in self.findings], 'hints': [asdict(x) for x in self.hints],
             'status_codes': [{'code': n, 'name': a, 'meaning': b} for n, a, b in self.codes], 'missing': self.missing,
             'facts': {'chip': f.chip, 'driver': f.driver, 'library': f.library, 'firmware': f.firmware, 'kernel': f.kernel, 'python': f.python,
                       'driver_modules': sorted(f.driver_modules), 'packages': f.packages, 'systems': sorted(f.systems), 'chip_on_pcie': f.lspci_hailo},
@@ -44,6 +45,18 @@ class Diagnosis:
 
 _LINUX = re.compile(r'\b(?:sudo|dmesg|lspci|lsusb|lsmod|modinfo|dkms|dpkg|apt|uname|systemctl|mokutil|gst-\w+|v4l2-ctl)\b|(?:^|[\s"\'])(?:/(?:etc|sys|lib|usr|dev|boot|var|run)/|~/)')
 _USER_PROGRAM = re.compile(r'^== (?:command|result|output|new lines in hailort\.log)\n.*?(?=^== |\Z)', re.M | re.S)
+
+
+# What cannot be true while the chip answers "fw-control identify" in the same check.
+_NOT_WHEN_IT_ANSWERS = {'driver-not-loaded', 'not-on-pcie', 'pcie-adapter', 'pi-pcie-switch', 'firmware-file-missing', 'firmware-boot-timeout', 'windows-code-10', 'device-gone',
+                        'pcie-bars', 'not-attached', 'pcie-link', 'usb-nvme-adapter', 'wsl-driver', 'driver-build', 'no-headers', 'secure-boot', 'nothing-found', 'run-is-benchmark'}
+_ANSWERS = re.compile(r'^== hailortcli fw-control identify\n(?:(?!== ).*\n)*?Firmware Version:', re.M)
+_ABOUT_HAILO = re.compile(r'hailo|\bhef\b|\bv(?:device|stream)|network.?group|numpy|\blibgst|rpicam', re.I)
+
+
+def _names_hailo(line):
+    """The line itself is about Hailo. The name of a folder in a path does not count."""
+    return bool(_ABOUT_HAILO.search(re.sub(r'\S*[/\\]\S*', '', line)) or re.search(r'\S*(?:libhailo|/dev/hailo|\.hef\b)', line, re.I))
 
 
 def _windows_steps(steps):
@@ -56,10 +69,19 @@ def _windows_steps(steps):
     return out
 
 
+FAILED = []     # rules that crashed on this text; the tests insist that it stays empty
+
+
 def _run_rules(f):
     found = {}
     for r in RULES:
-        x = r(f)
+        try:
+            x = r(f)
+        except Exception as exc:        # one broken rule must not take the other 125 with it
+            if (r.__name__, repr(exc)) not in FAILED:
+                FAILED.append((r.__name__, repr(exc)))
+                print(f'hailo-doctor: the check "{r.__name__}" failed ({exc!r}). The others still ran. Please report this.', file=sys.stderr)
+            continue
         if x and x.score > found.get(x.id, x).score - 1:
             found[x.id] = x
     return found
@@ -69,22 +91,29 @@ def diagnose(text):
     f = parse(text)
     found = _run_rules(f)
     if f.has(r'^== system$') and f.has(r'^== output$'):
-        # The output of the user's own program can talk about anything. Only a clear message in it counts as a diagnosis.
+        # The output of the user's own program can talk about anything. Only a clear message counts, in a line that is about Hailo itself.
         without = _run_rules(parse(_USER_PROGRAM.sub('', text)))
         for x in found.values():
-            if x.id not in without and x.score < 80:
+            if x.id not in without and (x.score < STATED or not any(_names_hailo(e) for e in x.evidence)):
                 x.score = min(x.score, DIAGNOSIS - 5)
+    if _ANSWERS.search(f.text):
+        found = {k: x for k, x in found.items() if k not in _NOT_WHEN_IT_ANSWERS}
     if on_windows(f):
         for x in found.values():
             x.steps = _windows_steps(x.steps)
     if 'nothing-found' in found:
         found = {'nothing-found': found['nothing-found']}      # everything else follows from this
+    if not f.has(r'hailo|1e60|ugen ?300|\bai (?:hat|kit)\b|\.hef\b|vstream|nms_postprocess') or f.has(r'enable_hailo\s*: disabled'):
+        for x in found.values():        # nobody mentioned the chip: unless a message can only come from HailoRT, this text is about something else
+            if x.score < 88:
+                x.score = min(x.score, DIAGNOSIS - 5)
     ranked = sorted(found.values(), key=lambda x: (x.kind == 'harmless', -x.score))
     compiler = bool(f.has(_COMPILER)) and not f.has(r'^== system$')      # a path like hailo_model_zoo/x.hef in a live check is not a question about compiling
     if compiler:
         # A post about compiling a model often quotes versions in passing. Only believe explicit messages there.
         ranked = [x for x in ranked if x.score >= 84]
-    d = Diagnosis(f, [x for x in ranked if x.score >= DIAGNOSIS], [x for x in ranked if x.score < DIAGNOSIS], compiler)
+    says = lambda x: x.score >= DIAGNOSIS and x.kind != 'harmless'      # noqa: E731  (a harmless line explains nothing)
+    d = Diagnosis(f, [x for x in ranked if says(x)], [x for x in ranked if not says(x)], compiler)
     d.missing = [cmd for cmd, wanted in _WANTED if wanted(f)] if not d.best and not (compiler and not d.hints) else []
     d.codes = [(n,) + explain(n, name, f.major) for n, name in f.names.items() if explain(n, name, f.major)]
     return d

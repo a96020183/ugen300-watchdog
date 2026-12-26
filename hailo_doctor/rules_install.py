@@ -11,7 +11,16 @@ def python_import(f):
     if not m:
         return None
     name, ev = m.group(1), f.lines(r'No module named|import hailo')
-    venv = 'The virtual environment does not see the system packages, or it uses another Python version.'
+    venv = 'The usual reasons: the virtual environment does not see the system packages, or this is another Python version (pyenv, conda) than the one the package was built for.'
+    which = look('python --version; /usr/bin/python3 --version; which -a python3   # the package only fits the Python version it was built for')
+    if f.has(r"No module named '?hailo_platform\.pyhailort\._pyhailort"):
+        return Finding('binding-broken', 84, 'The Python package is there, but its compiled part does not fit this Python or this HailoRT', 'hailo_platform was found. The file _pyhailort inside it is made for one Python version, one processor type and one HailoRT version.',
+                       [which, look('python -c "import hailo_platform, os; print(os.listdir(hailo_platform.__path__[0] + \'/pyhailort\'))"   # cp311 in the file name = Python 3.11'),
+                        note('Install driver, library and wheel again, all three with the same version, and the wheel for your Python version. For one user installing the driver again was enough.')], ev,
+                       ['https://github.com/hailo-ai/Hailo-Application-Code-Examples/issues/136'])
+    if name == 'hailo_platform' and f.has(r'HailoRT Version: Not Installed'):
+        return Finding('hailort-missing', 91, 'HailoRT is not installed on this computer', 'The check of the Dataflow Compiler says so. hailo_platform is the Python part of HailoRT and does not come with the compiler.',
+                       [note(f'Install the HailoRT package and the Python wheel of the same version, for your Python version, from {DEVZONE}. To compile a model you need neither, and a chip is only needed to run one.')], f.lines('Not Installed|No module named'), forum(12168))
     if name in ('hailort', 'pyhailort'):
         return Finding('python-name', 88, f'The Python module is called hailo_platform, not {name}', 'The package is named hailort, but you import hailo_platform.',
                        [look('python3 -c "import hailo_platform; print(hailo_platform.__version__)"')], ev, forum(9498, 18527))
@@ -24,13 +33,15 @@ def python_import(f):
     if name == 'hailo':
         fix = change('sudo apt install --reinstall python3-hailo-tappas') if on_pi_os(f) else note('Install hailo-tappas-core and its Python binding from the Developer Zone. The apt package only exists on Raspberry Pi OS.')
         return Finding('venv', 82, 'The Python module "hailo" (from TAPPAS) is not visible to this Python', 'It comes with hailo-tappas-core, not with HailoRT. ' + venv,
-                       [look('/usr/bin/python3 -c "import hailo; print(hailo.__file__)"'), fix, change('python3 -m venv --system-site-packages <new venv>')], ev, forum(10139, 17951, 11705))
+                       [look('/usr/bin/python3 -c "import hailo; print(hailo.__file__)"   # works here? Then only the environment is wrong'), which, fix, change('/usr/bin/python3 -m venv --system-site-packages <new venv>')], ev, forum(10139, 17951, 11705, 7641))
     if on_pi_os(f):
-        fix = [change('sudo apt install --reinstall ' + ('python3-h10-hailort' if f.family == '10' else 'python3-hailort')), change('python3 -m venv --system-site-packages <new venv>')]
+        fix = [change('sudo apt install --reinstall ' + ('python3-h10-hailort' if f.family == '10' else 'python3-hailort')), change('/usr/bin/python3 -m venv --system-site-packages <new venv>')]
+    elif on_windows(f) or f.has(r'\bin windows\b|\bnot (?:work\w* )?(?:on|in|under) windows'):
+        fix = [note('The HailoRT installer for Windows leaves the Python part out unless you select it. Run the installer again, choose the Python component, and install the .whl file for your Python version that it brings.')]
     else:
         fix = [note(f'Install the wheel that has the same version as HailoRT and matches your Python version, from {DEVZONE}')]
     return Finding('venv', 85, 'hailo_platform (the HailoRT Python binding) is not visible to this Python', venv,
-                   [look('/usr/bin/python3 -c "import hailo_platform; print(hailo_platform.__file__)"'), look('which python; python --version')] + fix, ev, forum(1927, 13710))
+                   [look('/usr/bin/python3 -c "import hailo_platform; print(hailo_platform.__file__)"   # works here? Then only the environment is wrong'), which] + fix, ev, forum(1927, 13710, 1815))
 
 
 @rule
@@ -66,8 +77,10 @@ def apt_not_found(f):
     ev = f.lines(r'locate package|could not be found|no installation')
     if not on_pi_os(f):
         return Finding('package-only-on-pi', 88, 'hailo-all only exists on Raspberry Pi OS', 'Ubuntu and plain Debian do not have it, not even on a Raspberry Pi.', reinstall(f) + [note('Or use Raspberry Pi OS, 64-bit.')], ev, forum(17896, 3454, 13020))
-    return Finding('apt-index', 74, 'apt does not know the package', 'The package list is old, the system is 32-bit, or the image is not Raspberry Pi OS 64-bit.',
-                   [look('uname -m; cat /etc/os-release; ls /etc/apt/sources.list.d/'), change('sudo apt update && sudo apt full-upgrade')], ev, forum(3454, 10141))
+    return Finding('apt-index', 80, 'apt does not know the package on this system', 'Several things give this message: an old package list, a 32-bit system, an image that is not Raspberry Pi OS, or a release for which the package is not published (yet).',
+                   [look('uname -m; cat /etc/os-release; ls /etc/apt/sources.list.d/   # it has to be aarch64 and list the Raspberry Pi repository'), change('sudo apt update && sudo apt full-upgrade'),
+                    look('apt-cache policy hailo-all hailo-h10-all'),
+                    note('System right and list fresh? Then the package is missing for your release. Right after a new Raspberry Pi OS came out it was, and the release before it worked. A short outage of the server looks the same: try again an hour later. Errors while apt reads or writes files point to a bad SD card.')], ev, forum(3454, 10141, 17849))
 
 
 @rule
@@ -159,7 +172,7 @@ def windows(f):
     if f.has(r'os error 193|No interpreter found for Python 3\.12'):
         return Finding('ugen-utility-uv', 95, 'The UGen-Utility installer tries to run a compressed Python archive', 'It hands a .tar.gz to a newer uv, and Windows answers with error 193.',
                        [note('Take the Python archive and the wheels from the extracted "packages" folder, unpack Python with 7-Zip and create the .venv by hand. The steps are in the thread.')], f.lines('193|interpreter'), forum(20083))
-    if f.has(r'Code 10\b|DEVICE_POWER_FAILURE|\b1603\b|roll(?:s|ed)? ?back|rollback'):
+    if f.has(r'(?<!exit )(?<!status )\bCode 10\b|DEVICE_POWER_FAILURE|(?:error|code|install|msi)[^\n]{0,40}\b1603\b|(?:install|setup|msi)[^\n]{0,80}(?:roll(?:s|ed|ing)? ?back|rollback)|(?:roll(?:s|ed|ing)? ?back|rollback)[^\n]{0,40}install'):
         return Finding('windows-code-10', 85, 'The Windows driver starts the chip before the firmware files are in place', 'Windows shows Code 10 and the HailoRT installer rolls back, which also removes the firmware again.',
                        [note('Way 1, reported as working: install an older HailoRT of the same line first, then the new one on top.'),
                         note('Way 2: extract the MSI (msiexec /a), copy its firmware files to where the driver expects them, then disable and enable the device in Device Manager. The steps are in the thread.'),
@@ -178,8 +191,8 @@ def windows(f):
 
 @rule
 def os_choice(f):
-    if on_pi_os(f) and f.has(r'(?:which|what) os\b|require[^\n]{0,30}(?:trixie|bookworm)|which version of (?:raspberry|the os)'):
-        return Finding('os-choice', 72, 'Use Raspberry Pi OS Trixie, 64-bit', 'Current hailo-apps and the 4.23 and 5.x packages are made for Trixie. Bookworm stays at 4.20.', reinstall(f), f.lines('trixie|bookworm|which os'), forum(19180, 18422), 'limit')
+    if on_pi_os(f) and not f.has(r'^\[ *\d+\.\d+\]') and f.has(r'(?:which|what) os\b|require[^\n]{0,30}(?:trixie|bookworm)|which version of (?:raspberry|the os)'):
+        return Finding('os-choice', 66, 'Use Raspberry Pi OS Trixie, 64-bit', 'Current hailo-apps and the 4.23 and 5.x packages are made for Trixie. Bookworm stays at 4.20.', reinstall(f), f.lines('trixie|bookworm|which os'), forum(19180, 18422), 'limit')
     return None
 
 

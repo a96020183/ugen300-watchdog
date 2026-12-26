@@ -1,6 +1,7 @@
 """Run the user's own command and keep what a helper always asks for: the exact command, the whole output, the model file, the HailoRT log."""
 import locale
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -139,8 +140,11 @@ def _follow(p, out, gone, done):
             show = held + chunk
             cut = len(show) - (_open_character(show) if chunk else 0)
             show, held = show[:cut], show[cut:]
-            sys.stdout.write(_decode(show))
-            sys.stdout.flush()
+            try:
+                sys.stdout.write(_decode(show))
+                sys.stdout.flush()
+            except (OSError, ValueError):       # nobody looks any more ("| head"): keep reading, or the program blocks and never ends
+                pass
             if not chunk:
                 return
     except (OSError, ValueError):
@@ -176,14 +180,21 @@ def run_command(cmd):
     shown = subprocess.list2cmdline(cmd) if os.name == 'nt' else ' '.join(shlex.quote(c) for c in cmd)
     parts = [('command', shown)]
     if not exe:
-        return parts + [('result', f'{cmd[0]}: this program was not found')], True
+        why = 'this program was not found'
+        if os.path.isfile(cmd[0]):
+            why = 'this file is there, but it is not marked as a program (chmod +x)'
+        elif re.match(r'\w+=', cmd[0]):
+            why = 'this sets a variable and is not a program. Write: --run env ' + shown
+        return parts + [('result', f'{cmd[0]}: {why}')], True
     logs = {p: _size(p) for p in log_files()}
     env = dict(os.environ, PYTHONUNBUFFERED='1')
     if os.name == 'nt':
         env.setdefault('PYTHONIOENCODING', ':replace')      # output goes to a pipe now: a program that prints an emoji must not crash because of us
     out, gone, done, t0 = Output(), threading.Event(), threading.Event(), time.monotonic()
+    # A C or C++ program holds its lines back when it writes to a pipe, and loses them when it crashes.
+    by_line = [shutil.which('stdbuf'), '-oL'] if os.name != 'nt' and shutil.which('stdbuf') else []
     try:
-        p = subprocess.Popen([exe] + cmd[1:], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+        p = subprocess.Popen(by_line + [exe] + cmd[1:], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
     except OSError as e:
         return parts + [('result', f'could not start: {e.strerror}')], True
     threading.Thread(target=_follow, args=(p, out, gone, done), daemon=True).start()

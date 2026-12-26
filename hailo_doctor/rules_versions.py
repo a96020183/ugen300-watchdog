@@ -1,5 +1,5 @@
 """Versions that do not belong together: driver, library, firmware, chip, model file."""
-from .base import DRIVERS, PI5_ISSUES, Finding, change, forum, look, note, on_windows, reinstall, rule, clean
+from .base import DEVZONE, DRIVERS, PI5_ISSUES, Finding, change, forum, look, note, on_windows, reinstall, rule, clean
 from .facts import ver
 
 
@@ -36,11 +36,13 @@ def driver_library_mismatch(f):
 
 @rule
 def driver_ioctl(f):
-    if f.has(r'inappropriate ioctl for device|DRIVER_INVALID_IOCTL|DRIVER_INVALID_RESPONSE|hailo_chardev/hailo0/(?:accelerator_type|board_location)') or {85, 86} & set(f.status):
+    if f.has(r'inappropriate ioctl for device|DRIVER_INVALID_IOCTL|DRIVER_INVALID_RESPONSE') or {85, 86} & set(f.status) or f.has(r'hailo_chardev/hailo0/(?:accelerator_type|board_location)'):
+        custom = f.has(r'custom kernel|\bPREEMPT_RT\b|\brt\b[^\n]{0,20}(?:patch|kernel)|(?:compil|patch)\w*[^\n]{0,20}kernel')
         return Finding('driver-library-mismatch', 90, 'The loaded driver and the HailoRT library are not from the same version',
                        'The library sent a request this driver does not know. One of the two was built from another tag or branch, or an old driver is still loaded.',
                        [look('cat /sys/module/hailo_pci/version /sys/module/hailo1x_pci/version'), look('hailortcli --version'),
-                        note(f'Built from source? Check out the same tag for both. For Hailo-8/8L the master branch of {DRIVERS} is wrong: use the hailo8 branch or a v4.x tag.')] + reinstall(f),
+                        note(f'Built from source? Check out the same tag for both. For Hailo-8/8L the master branch of {DRIVERS} is wrong: use the hailo8 branch or a v4.x tag.')]
+                       + ([note(f'Your own kernel? The driver has to be built against the headers of exactly that kernel: in linux/pcie of {DRIVERS} (same version as HailoRT) run'), change('sudo make all && sudo make install && sudo modprobe hailo_pci')] if custom else []) + reinstall(f),
                        f.lines(r'ioctl|INVALID_RESPONSE|accelerator_type'), forum(17932, 17983))
 
 
@@ -66,8 +68,10 @@ def host_firmware_mismatch(f):
         steps = [change('hailo_usb_loader fw-update')]
     else:
         steps = [look('ls -l /lib/firmware/hailo; hailortcli fw-control identify')] + reinstall(f) + [note('Cut the power once after the upgrade. A reboot may not be enough.')]
-    return Finding('firmware-mismatch', 90, f'HailoRT ({a}) and the firmware on the chip ({b}) are different versions',
-                   'The driver loads the firmware from /lib/firmware/hailo at power-up. An old file there, or no power cycle after the upgrade, gives this.',
+    why = 'The driver loads the firmware from /lib/firmware/hailo at power-up. An old file there, or no power cycle after the upgrade, gives this.'
+    if m and ver(a) < ver(b):
+        why = 'Here the firmware is the newer one, so HailoRT on this computer (or in this container) is what has to be updated.'
+    return Finding('firmware-mismatch', 90, f'HailoRT ({a}) and the firmware on the chip ({b}) are different versions', why,
                    steps, f.lines(r'Unsupported firmware|firmware version is incompatible|UNSUPPORTED_FW'), forum(1782) + [PI5_ISSUES + '142'])
 
 
@@ -124,10 +128,11 @@ def library_not_found(f):
     if not m:
         return None
     have = f.packages.get('hailort') or f.packages.get('h10-hailort')
+    get = [note(f'Install HailoRT {m.group(1) or ""} with the driver of the same version, from {DEVZONE}. It exists for Linux on x86-64 and aarch64 and for Windows, not for macOS.')] if not have else []
     return Finding('binding-library-mismatch', 92, f'This program was built for HailoRT {m.group(1) or "?"}, and that library is not installed' + (f' ({have} is)' if have else ''),
                    'The Python wheel, GStreamer plugin or app and the installed libhailort come from different versions.',
-                   [look('ls -l /usr/lib/libhailort.so* /usr/lib/*/libhailort.so*'), look('dpkg -l | grep -i hailort; pip list | grep -i hailo'),
-                    note('Install the wheel or app with the same version as the installed library. On Raspberry Pi OS do not pip-install a wheel: use the package python3-hailort.')],
+                   [look('ls -l /usr/lib/libhailort.so* /usr/lib/*/libhailort.so*'), look('dpkg -l | grep -i hailort; pip list | grep -i hailo')] + get +
+                   [note('Another HailoRT version is there already? Install the wheel or app with the same version as the installed library. On Raspberry Pi OS do not pip-install a wheel: use the package python3-hailort.')],
                    f.lines(r'libhailort\.so'), forum(13710))
 
 
@@ -164,12 +169,22 @@ def hef_version(f):
     if m:
         return Finding('hef-too-new', 98, f'The model needs HailoRT {m.group(1)} or newer, and {m.group(2)} is installed', 'The library says so itself.',
                        [note('Use the model file published for your version, or update driver, library and wheel together.')], f.lines('Minimum runtime'))
-    if 92 in f.status or f.has(r'Unsupported hef version|HEF version does not match|HEF file length does not match|unsupported extensions|hef version is not supported'):
+    if 92 in f.status or f.has(r'Unsupported hef version|HEF version does not match|unsupported extensions|hef version is not supported'):
         return Finding('hef-too-new', 91, 'The model file was made for a newer HailoRT than the one installed',
                        'Compiler and runtime are released together. An older runtime cannot read a newer HEF.',
                        [look('hailortcli --version'), note('Pairs that belong together: Dataflow Compiler 3.30 and HailoRT 4.20, 3.31 and 4.21, 3.32 and 4.22, 3.33 and 4.23. For Hailo-10H: compiler 5.x and the same HailoRT 5.x.'),
                         note('Compile with the matching compiler, take the file from the matching Model Zoo tag, or update the runtime. If the versions already match, compare the file sizes: the copy may be incomplete.')],
                        f.lines(r'hef'), forum(1738, 12898, 13704, 19036))
+    if f.has(r'HEF file length does not match'):
+        return Finding('hef-incomplete', 84, 'The model file does not have the length that its own header names', 'Either the download or the copy stopped early, or the file was made for another HailoRT version.',
+                       [look('ls -l <model.hef>; hailortcli parse-hef <model.hef>'), note('Download it again, from the Model Zoo tag of your HailoRT version. Compiled it yourself? Use the Dataflow Compiler version that belongs to your HailoRT, and compile again. Same message with a fresh file? Then the example itself may be out of date.')], f.lines('length'), ['https://github.com/hailo-ai/Hailo-Application-Code-Examples/issues/294'])
+    big = f.family == '10' and f.library and (5, 0, 0) <= ver(f.library) < (5, 5, 0) and f.has(r'instruct|qwen|gemma|llama|mistral|\bv?lm\b')
+    if big and (91 in f.status or 4 in f.status and f.has(r'\b(?:creat|load|open|init)\w*')):
+        return Finding('hef-too-big-for-version', 74 if 91 in f.status else 66, f'HailoRT {f.library} may be too old for this large language model file',
+                       'On a UGen300, one user could not load language models of 3 to 7 GB with 5.3.0 ("corrupted", or a timeout while the model was created). The files were intact, and the same files loaded with 5.5.0.',
+                       [look('ls -l <model.hef>; md5sum <model.hef>   # compare with the size and checksum of the download page before you load it again'),
+                        note(f'File complete? Then move driver, firmware, HailoRT and the Python wheel together to 5.5.0 or newer, from {DEVZONE}'), note('File not complete? Download it again, for the same HailoRT version.')],
+                       f.lines('CORRUPTED|TIMEOUT|hef'), ['https://github.com/duan78/ugen300-lab/blob/main/docs/HAILORT-5.5.0-UPGRADE.md'], 'known')
     if 91 in f.status:
         return Finding('hef-version', 68, 'HailoRT cannot read this model file', 'The download is incomplete, or the file belongs to another HailoRT version.',
                        [look('ls -l <model.hef>; hailortcli parse-hef <model.hef>'), note('Download it again from the Model Zoo tag that matches your HailoRT version.')], f.lines('CORRUPTED|hef'), forum(18171))

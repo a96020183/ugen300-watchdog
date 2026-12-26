@@ -23,7 +23,7 @@ classifiers = [
 ]
 
 [project.scripts]
-hailo-doctor = "hailo_doctor.__main__:main"
+hailo-doctor = "hailo_doctor.__main__:entry"
 
 [project.urls]
 Source = "https://github.com/a96020183/ugen300-watchdog"

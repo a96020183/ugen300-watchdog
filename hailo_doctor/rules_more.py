@@ -6,7 +6,7 @@ from .rules_usage import APPS
 
 @rule
 def installer_rights(f):
-    if f.has(r'install\.sh') and f.has(r'cannot create directory|Permission denied') and f.has(r'hailo'):
+    if f.has(r'install\.sh') and f.has(r'cannot create directory|mkdir[^\n]*Permission denied|/usr/local/hailo[^\n]*Permission denied|Permission denied[^\n]*/usr/local|install\.sh[^\n]*Permission denied') and f.has(r'hailo'):
         return Finding('installer-sudo', 88, 'The installer has no right to create its folders', 'The hailo-apps installer writes to /usr/local/hailo.', [change('sudo ./install.sh')], f.lines('cannot create|Permission denied'), forum(17518))
     return None
 
@@ -24,7 +24,7 @@ def command_from_venv(f):
 def import_in_venv(f):
     if f.has(r'(?:virtual ?env\w*|\bvenv\b|conda|visual studio|vs ?code)[^.\n]{0,120}(?:can.?t|cannot|not|unable)[^.\n]{0,40}(?:import|find|see)[^\n]{0,80}hailo|(?:can.?t|cannot|unable)[^.\n]{0,40}import[^.\n]{0,60}hailo[^\n]{0,80}(?:virtual ?env|\bvenv\b)') and not f.has('No module named'):
         return Finding('venv', 80, 'The virtual environment does not see the Hailo packages of the system', 'apt installs them for the system Python. A normal venv hides them.',
-                       [change('python3 -m venv --system-site-packages <new venv>'), look('<new venv>/bin/python -c "import hailo_platform; print(hailo_platform.__version__)"')], f.lines('import|environment'), forum(3104, 4990))
+                       [change('/usr/bin/python3 -m venv --system-site-packages <new venv>'), look('<new venv>/bin/python -c "import hailo_platform; print(hailo_platform.__version__)"')], f.lines('import|environment'), forum(3104, 4990))
     return None
 
 
@@ -104,7 +104,7 @@ def firmware_in_driver(f):
 
 @rule
 def lanes(f):
-    if f.has(r'(?:2|two|1|one|single|4)[- ]?lanes?\b|x[1-4] (?:lane|interface|slot)') and f.has(r'performance|penalty|\btops\b|limited') and f.has(r'\?') and not f.status and not f.has(r'not (?:recogni|detect|found)|fail'):
+    if f.has(r'(?:2|two|1|one|single|4)[- ]?lanes?\b|x[1-4] (?:lane|interface|slot)') and f.has(r'performance|penalty|\btops\b|limited') and not f.has(r'\bcsi\b|\bimx\d+|libcamera') and f.has(r'\?') and not f.status and not f.has(r'not (?:recogni|detect|found)|fail'):
         return Finding('reference-numbers', 70, 'Fewer PCIe lanes do not slow the chip itself, only the transfer', 'Small models that fit in one piece run at full speed. Models that are swapped in parts, or have large inputs and outputs, get slower.', [look('hailortcli benchmark <model.hef>   # on the slot you have')], f.lines('lane|TOPS'), forum(59, 19106), 'limit')
     return None
 
@@ -112,7 +112,7 @@ def lanes(f):
 @rule
 def examples_old_packages(f):
     if f.has(r'hailo-rpi5-examples|basic_pipelines') and f.has(r'std::bad_alloc|update|upgrad') and f.has(r'bad_alloc') or (f.has(r'compute_buffer_size|bad_function_call') and f.has('after')):
-        return Finding('examples-too-old', 72, 'After the update the examples still use libraries built for the older Hailo version', 'The post-processing code and the model files have to match the new packages.',
+        return Finding('examples-too-old', 62, 'The examples may still use libraries built for the older Hailo version', 'The post-processing code and the model files have to match the new packages. In one report nothing but a fresh installation of the system helped.',
                        [look('dpkg -l | grep -i hailo'), note(f'Get a fresh copy of {APPS}. Its installer builds the libraries and downloads matching models:'), change('sudo ./install.sh')], f.lines('bad_alloc|updat'), forum(15048))
     return None
 
@@ -180,9 +180,13 @@ def seg_config(f):
 
 @rule
 def rpicam_assets(f):
-    if f.has(r'rpicam-|post-process-file') and f.has(r'No such node \(?hef_file|[Uu]nexpected lores format|/rpi-camera-assets/\S+: cannot open'):
+    if f.has(r'rpicam-|post-process-file') and f.has(r'/rpi-camera-assets/\S+: cannot open'):
+        return Finding('rpicam-assets', 88, 'The JSON file for the camera program is not on this computer', 'The hailo_*.json files belong to rpicam-apps, not to HailoRT or the Model Zoo, and the package does not bring all of them.',
+                       [look('ls /usr/share/rpi-camera-assets/ | grep hailo; rpicam-hello --version'), change('sudo apt update && sudo apt full-upgrade && sudo apt install hailo-all rpicam-apps'),
+                        note('Still missing? Take that one file from the folder assets of https://github.com/raspberrypi/rpicam-apps, at the tag of your version, and copy it into /usr/share/rpi-camera-assets/.')], f.lines('cannot open'), forum(15395))
+    if f.has(r'rpicam-|post-process-file') and f.has(r'No such node \(?hef_file|[Uu]nexpected lores format'):
         return Finding('rpicam-assets', 82, 'The JSON file does not fit the installed version of rpicam-apps', 'Files copied from GitHub change with every version. The installed ones match the installed program.',
-                       [look('ls /usr/share/rpi-camera-assets/ | grep hailo; rpicam-hello --version'), change('sudo apt update && sudo apt full-upgrade && sudo apt install hailo-all rpicam-apps'), note('Then use /usr/share/rpi-camera-assets/hailo_*.json and drop the --lores options.')], f.lines('hef_file|lores|cannot open'), forum(6257, 7397, 15395))
+                       [look('ls /usr/share/rpi-camera-assets/ | grep hailo; rpicam-hello --version'), change('sudo apt update && sudo apt full-upgrade && sudo apt install hailo-all rpicam-apps'), note('Then use /usr/share/rpi-camera-assets/hailo_*.json and drop the --lores options.')], f.lines('hef_file|lores'), forum(6257, 7397))
     return None
 
 
@@ -216,7 +220,7 @@ def lspci_later(f):
 @rule
 def dual_m2(f):
     if 'rpi' in f.systems and f.lspci_hailo is None and f.has(r'(?:both|alongside|together with|dual)[^\n]{0,60}(?:ssd|nvme)|(?:ssd|nvme)[^\n]{0,40}(?:and|with)[^\n]{0,30}hailo') and f.has(r'(?:not|cannot|can.t)[^.\n]{0,20}(?:detect|recogni|found|seen)'):
-        return Finding('pi-pcie-switch', 76, 'The dual M.2 board and its PCIe switch are the problem, not the Hailo module', 'The Raspberry Pi 5 has one PCIe lane, and the board shares it with a switch chip. Behind a switch the Hailo interrupts often need another setting.',
+        return Finding('pi-pcie-switch', 66, 'The dual M.2 board and its PCIe switch, not the Hailo module', 'The Raspberry Pi 5 has one PCIe lane, and the board shares it with a switch chip. Behind a switch the Hailo interrupts often need another setting.',
                        [look('lspci -nn; sudo dmesg | grep -i hailo'), change('add this line to /boot/firmware/config.txt:  dtoverlay=pciex1-compat-pi5,no-mip   # when lspci shows the Hailo'), note('lspci does not show it: test the Hailo module alone in the board, use the 27 W supply and PCIe gen 2.')], f.lines('ssd|nvme|detect'), forum(17759, 3735))
     return None
 
@@ -248,7 +252,7 @@ def api_changed(f):
 @rule
 def frigate_plain(f):
     if 'frigate' in f.systems and f.has(r'HAILO_INTERNAL_FAILURE|hailo8l\s+ERROR|detectors\.plugins\.hailo'):
-        return Finding('driver-library-mismatch', 72, 'The Hailo driver on the host does not have the version that this Frigate release contains', 'Frigate brings its own HailoRT. Each release fits exactly one driver version.',
+        return Finding('driver-library-mismatch', 66, 'The Hailo driver on the host may not have the version that this Frigate release contains', 'Frigate brings its own HailoRT. Each release fits exactly one driver version.',
                        [look('docker exec frigate hailortcli --version; modinfo -F version hailo_pci'), note('Install the host driver in the version of the container, or change to the Frigate release that contains yours.')], f.lines('plugins.hailo|INTERNAL_FAILURE'), forum(13629, 7454))
     return None
 
@@ -284,7 +288,7 @@ def hat_is_26_tops(f):
 @rule
 def monitor_env(f):
     if f.has(r'(?:hailo[ _-]?monitor|hailortcli monitor)\b[^.\n]{0,60}(?:not work|fail|nothing|no output|empty|does ?n.t)') and not f.has(r'multi.?process.?service|hailo service'):
-        return Finding('monitor-env', 80, 'The monitor only shows programs that were started with HAILO_MONITOR=1', 'The program that runs the model writes the numbers, not the monitor itself. The program must also use the scheduler (VDevice).',
+        return Finding('monitor-env', 72, 'The monitor only shows programs that were started with HAILO_MONITOR=1', 'The program that runs the model writes the numbers, not the monitor itself. The program must also use the scheduler (VDevice). The stress test of hailo-integration-tool never shows up.',
                        [change('export HAILO_MONITOR=1   # in the terminal of your program, before you start it'), look('hailortcli monitor   # in a second terminal, same user and same container')], f.lines('monitor'), forum(7036, 121))
     return None
 

@@ -7,7 +7,10 @@ kind: 'fault' has a fix, 'known' is a known problem without a full fix, 'limit' 
 """
 from dataclasses import dataclass, field
 
+from .facts import ver
+
 DIAGNOSIS = 60      # findings below this score are hints only
+STATED = 80         # from here on the title only repeats what the message says; below, it is a guess and is shown as one
 
 FORUM = 'https://community.hailo.ai/t/'
 DRIVERS = 'https://github.com/hailo-ai/hailort-drivers'
@@ -65,22 +68,38 @@ def on_windows(f):
     return m.group(1) == 'Windows' if m else 'windows' in f.systems and not f.kernel and not {'rpi', 'wsl', 'jetson', 'docker', 'ubuntu', 'trixie', 'bookworm', 'proxmox', 'yocto'} & f.systems
 
 
+def other_board(f):
+    """A small board that is not a Raspberry Pi. Such posts often name the Raspberry Pi guide too."""
+    return bool(f.has(r'orange ?pi|radxa|rock ?(?:pi|5)|rk3588|rockchip|jetson|armbian')) and not f.has(r'^== system')
+
+
 def on_pi_os(f):
-    return 'rpi' in f.systems and 'ubuntu' not in f.systems
+    return 'rpi' in f.systems and 'ubuntu' not in f.systems and not other_board(f)
 
 
 def reinstall(f):
     """Driver, library and Python binding from one source. Which source depends on the system."""
+    if f.has('^inside a container$'):
+        return [note('This is a container, and the driver never lives in here: it is installed on the computer that runs the container. Look there first:'), look('modinfo -F version hailo_pci hailo1x_pci   # on the host'),
+                note(f'Then put HailoRT of exactly that version into the image (from {DEVZONE}) and start the container with --device /dev/hailo0, or --device /dev/h1x-0 for a Hailo-10H.')]
+    line_of = f.family or ({4: '8', 5: '10'}.get(f.major) if not f.library or not f.driver or ver(f.library)[0] == ver(f.driver)[0] else None)
     if on_pi_os(f):
-        pkg = {'8': 'hailo-all', '10': 'hailo-h10-all'}.get(f.family, '<package>')
+        pkg = {'8': 'hailo-all', '10': 'hailo-h10-all'}.get(line_of, '<package>')
         head = [] if f.family else [note('Hailo-8/8L (AI Kit, AI HAT+): the package is hailo-all. Hailo-10H (AI HAT+ 2): it is hailo-h10-all.')]
+        head += [change('sudo apt purge hailort hailort-pcie-driver   # only if you installed .deb files by hand: apt keeps a newer version and the mix stays')]
         return head + [change('sudo apt update && sudo apt full-upgrade'), change('sudo apt install dkms'),
                        change('sudo apt install --reinstall ' + pkg), change('sudo reboot')]
     line = {'8': '4.x', '10': '5.x'}.get(f.family, '4.x for Hailo-8/8L, 5.x for Hailo-10H')
     if on_windows(f):
         return [look('hailortcli --version'), note('Close every program that uses the chip, remove HailoRT in Settings > Apps, and restart Windows.'),
                 note(f'Install HailoRT ({line}) from {DEVZONE}. The Windows installer brings the driver, the library and hailortcli in one version. Then install the Python wheel of the same version.')]
-    return [note(f'Download the PCIe driver, HailoRT and the Python wheel, all with the same version ({line}), from {DEVZONE}'),
+    head = []
+    if not other_board(f) and not f.systems & {'ubuntu', 'jetson', 'proxmox', 'wsl', 'yocto'} and not f.has(r'^== system|x86_64|amd64|\bintel\b|fedora|arch linux'):      # nobody said which system it is
+        pkg = {'8': 'hailo-all', '10': 'hailo-h10-all'}.get(line_of, 'hailo-all')
+        head = [change('sudo apt purge hailort hailort-pcie-driver   # Raspberry Pi OS, and only if you once installed .deb files by hand'),
+                change(f'sudo apt update && sudo apt install dkms && sudo apt install --reinstall {pkg} && sudo reboot   # Raspberry Pi OS'
+                       + ('' if f.family else ' (AI HAT+ 2: hailo-h10-all)')), note('Any other Linux: do not use that line, do this instead.')]
+    return head + [note(f'Download the PCIe driver, HailoRT and the Python wheel, all with the same version ({line}), from {DEVZONE}'),
             change('sudo apt install dkms build-essential linux-headers-$(uname -r)'),
             change('sudo dpkg -i hailort-pcie-driver_<version>_all.deb hailort_<version>_<arch>.deb'), change('sudo reboot')]
 

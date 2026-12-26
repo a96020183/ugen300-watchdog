@@ -1,0 +1,44 @@
+# The watchdog on real devices
+
+## Measured in RobinSave on a real UGen300 (not yet this package)
+
+These numbers were measured from 2026-11-29 to 12-01 with the same design inside [RobinSave](https://github.com/a96020183/RobinSave) ([`backends/chip_process.py`](https://github.com/a96020183/RobinSave/blob/main/backends/chip_process.py)), before this package existed.
+
+Setup: ASUS UX310UQ notebook, Windows 10, HailoRT 5.3.2, USB-C at 1.5 A.
+
+| | Result | Raw file |
+|---|---|---|
+| Kill the child in the middle of an LLM generation, then reopen | 10/10 usable without re-plugging; next open +2.5 s | [exit_modes][1] |
+| `os._exit` without release, then reopen | 10/10 usable; next open +2.5 s | [exit_modes][1] |
+| Normal release, then reopen | 10/10 usable; release about 2.9 s | [exit_modes][1] |
+| 3 models on one VDevice (Whisper-Small, Qwen2.5-1.5B, YOLOX-Tiny), 100 rounds, one call at a time | 0 errors, 0 disconnects | [soak][2] |
+| Child killed in the middle of a generation, 5 times | 0 calls lost: the CPU answered in 1.7 to 2.5 s; back on the chip in 72 s (three models to load) | [recovery][3] |
+| Child killed in the middle of a call (speech and camera only, no LLM), 3 times | 0 calls lost: the CPU answered in 1.5 to 1.9 s; back on the chip in 6.9 to 7.2 s | [server_c_kill][4] |
+| Stick pulled and plugged back in by hand, 5 times | 0 calls lost; back on the chip 9 to 50 s after Windows saw the stick again (the long ones were waiting time between tries) | [recovery_unplug][5], [server_c][6] |
+| Overnight, 12.7 h, 2,961 rounds (speech and camera on the chip) | 0 disconnects, 0 errors, 0 restarts; chip max 41.4 °C, mean 37.4 °C (4,416 readings) | [overnight][7] |
+| Throttling state | not readable on firmware 5.3.2 (`HAILO_UNSUPPORTED_FW_VERSION`), so heat is judged by temperature only. The author of [ugentop](https://github.com/realzombiegeek/ugentop) writes that firmware 5.5.0 does not report throttling either | [thermal_check][8] |
+
+[1]: https://github.com/a96020183/RobinSave/blob/main/evaluation/results/hailo_exit_modes.json
+[2]: https://github.com/a96020183/RobinSave/blob/main/evaluation/results/hailo_soak.json
+[3]: https://github.com/a96020183/RobinSave/blob/main/evaluation/results/hailo_recovery.json
+[4]: https://github.com/a96020183/RobinSave/blob/main/evaluation/results/hailo_server_c_kill.json
+[5]: https://github.com/a96020183/RobinSave/blob/main/evaluation/results/hailo_recovery_unplug.json
+[6]: https://github.com/a96020183/RobinSave/blob/main/evaluation/results/hailo_server_c.json
+[7]: https://github.com/a96020183/RobinSave/blob/main/evaluation/results/hailo_overnight.json
+[8]: https://github.com/a96020183/RobinSave/blob/main/evaluation/results/hailo_thermal_check.json
+
+## Four things the real device taught me
+
+- Do not fake an unplug with `pnputil /disable-device` while HailoRT holds the stick. Windows queues the disable for the next boot and the stick keeps working, then comes back disabled after the next replug or reboot.
+- Keep the physical device object alive when you read the temperature. `vdevice.get_physical_devices()[0].control` on one line releases the device, and every later read fails.
+- Kernel-PnP event 1010 did not appear on a real unplug, so the app's own errors (`HAILO_LIBUSB_FAILURE`, `HAILO_OUT_OF_PHYSICAL_DEVICES`) are the signal to watch.
+- Swapping one LLM HEF for another inside the same process broke the device (`HAILO_TIMEOUT`, then `HAILO_INVALID_OPERATION`). Start a new child to change models.
+
+## Raspberry Pi AI HAT+ 2: what to expect
+
+I do not have one. This is from the forum.
+
+Killing the child frees your app. It does not repair the chip. Hailo-10H users on the Pi have reported states that outlive the process:
+
+- [The connection closes after about 5,000 frames](https://community.hailo.ai/t/19012) on HailoRT 5.1.1, and only cutting the power helped. 5.2.0 fixed it for inference alone, but not together with a USB camera. For this kind, the package is meant to keep your app answering from the CPU and to tell you that a person has to cut the power.
+- [Throughput drops until a reboot](https://community.hailo.ai/t/19218) on 5.3.0. The same user did not see it on 5.1.1, and Hailo could not reproduce it. The package does not detect a slow drop; `hedge_s` only covers single calls that run late.

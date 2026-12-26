@@ -92,6 +92,16 @@ def _packages():
     return _grep(run(['dpkg', '-l']), 'hailo') if shutil.which('dpkg') else _grep(run(['rpm', '-qa']), 'hailo')
 
 
+def _usb():
+    """The UGen300 on USB. Small systems and containers do not have lsusb, the kernel knows it anyway."""
+    out = _grep(run(['lsusb']), 'hailo|0b05:1d6f')
+    base = '/sys/bus/usb/devices'
+    for n in sorted(os.listdir(base)) if not out and os.path.isdir(base) else []:
+        if (_read(f'{base}/{n}/idVendor'), _read(f'{base}/{n}/idProduct')) == ('0b05', '1d6f'):
+            return f'{n}: ID 0b05:1d6f {_read(f"{base}/{n}/product") or ""}'.strip()
+    return out
+
+
 def _pcie_link():
     """Speed and width of the link, for example "5.0 GT/s PCIe x1 (card: 8.0 GT/s PCIe x4)"."""
     base, out = '/sys/bus/pci/devices', []
@@ -126,7 +136,7 @@ def _linux():
     return [
         ('system', lambda: '\n'.join(x for x in (os_name and os_name.group(1), model, f'Linux kernel {platform.release()} {platform.machine()}', 'python ' + platform.python_version(), os.path.exists('/.dockerenv') and 'inside a container') if x)),
         ('lspci -nn', lambda: run(['lspci', '-nn'])),
-        ('lsusb', lambda: _grep(run(['lsusb']), 'hailo|0b05:1d6f')),
+        ('lsusb', _usb),
         ('PCIe link', _pcie_link),
         ('config.txt', _pi_config),
         ('vcgencmd get_throttled', _throttled),
@@ -181,4 +191,5 @@ def _safe(fn):
 
 
 def as_text(parts):
-    return '\n\n'.join(f'== {t}\n{x}' for t, x in parts)
+    # A program can print "== something" itself. That must not look like one of our headings.
+    return '\n\n'.join(f'== {t}\n' + re.sub(r'(?m)^== ', ' == ', x) for t, x in parts)

@@ -61,7 +61,7 @@ def install_guide(f):
     ev = f.lines('install')
     board = f.has(r'rk3588|rockchip|orange ?pi|radxa|nxp|imx8')
     steps = [note(f'No .deb for your board or kernel? Build the driver from {DRIVERS} (Hailo-8: branch hailo8, Hailo-10H: branch master) against the kernel headers of the board:'), change('cd linux/pcie && make all && sudo make install')] if board else []
-    return Finding('manual-install', 64, 'Outside Raspberry Pi OS you install the parts yourself, all with the same version', 'The package hailo-all only exists on Raspberry Pi OS. Ubuntu, also on a Raspberry Pi, takes the .deb files from the Developer Zone.',
+    return Finding('manual-install', 58, 'Outside Raspberry Pi OS you install the parts yourself, all with the same version', 'The package hailo-all only exists on Raspberry Pi OS. Ubuntu, also on a Raspberry Pi, takes the .deb files from the Developer Zone.',
                    reinstall(f) + steps + [look('hailortcli fw-control identify')], ev, forum(16714, 124), 'limit')
 
 
@@ -103,7 +103,7 @@ def zoo_branch(f):
 
 @rule
 def compiler_gpu(f):
-    if f.has(r'rtx ?50\d\d|blackwell|sm_120|compute capability 12') and f.has(r'dfc|dataflow|hailo_sdk|hailomz|optimi[sz]') and f.has(r'fail|error|not support|support'):
+    if f.has(r'rtx ?50\d\d|blackwell|sm_120|compute capability 12') and f.has(r'\bdfc\b|dataflow|hailo_sdk|hailomz|hailo optimize') and f.has(r'fail|error|not support|support'):
         return Finding('gpu-too-new', 85, 'The TensorFlow inside the Dataflow Compiler does not know RTX 50 cards yet', 'It has no ready GPU code for this generation, so the optimization step fails or falls back to the CPU.',
                        [change('CUDA_VISIBLE_DEVICES="" <your command>   # CPU only, slower but works'), note('For a fast run use a computer with an RTX 40 or older card.')], f.lines('RTX|SM_120|blackwell'), forum(19409), 'known')
     return None
@@ -112,7 +112,7 @@ def compiler_gpu(f):
 @rule
 def h15(f):
     if f.chips == {'hailo15h'} and not f.has(r'hailo1x_pci|hailortcli') and f.has(r'imx\d+|hailofrontend|camera|sensor|encod|\bisp\b|stream'):
-        return Finding('hailo15-vision', 72, 'Hailo-15 is a camera processor with its own support channel', 'The community forum and this tool only cover the accelerators (Hailo-8, 8L, 10H).', [note('Write to Hailo through the product inquiry form on hailo.ai.')], f.lines('hailo.?15'), forum(19354), 'limit')
+        return Finding('hailo15-vision', 55, 'Hailo-15 is a camera processor with its own support channel', 'The community forum and this tool only cover the accelerators (Hailo-8, 8L, 10H).', [note('Write to Hailo through the product inquiry form on hailo.ai.')], f.lines('hailo.?15'), forum(19354), 'limit')
     return None
 
 
@@ -140,11 +140,14 @@ def model_zoo_numbers(f):
 @rule
 def examples_setup(f):
     if f.has(r"Hailo python package not found|make sure you'?re in the Hailo virtual environment"):
-        return Finding('venv', 86, 'The Hailo environment is not active in this terminal', 'The installer looks for the Hailo Python packages, and this Python does not have them.',
-                       [change('source setup_env.sh   # in the hailo-apps folder, in every new terminal'), look('/usr/bin/python3 -c "import hailo_platform, hailo"'), note(f'Your own project instead? Make a virtual environment that sees the system packages, activate it, and install the package from {APPS} in it:'), change('python3 -m venv --system-site-packages <new venv>')], f.lines('virtual environment|not found'), forum(12979))
+        return Finding('venv', 82, 'The Python of this terminal does not have the Hailo packages', 'The usual reasons: the environment is not active, or it was made with another Python version than the one of the operating system. The Hailo packages of Raspberry Pi OS only fit its own Python.',
+                       [look('python --version; /usr/bin/python3 --version; which -a python3   # different versions, pyenv or conda = the packages stay invisible'), change('source setup_env.sh   # in the hailo-apps folder, in every new terminal'), look('/usr/bin/python3 -c "import hailo_platform, hailo"'), note(f'Your own project instead? Make a virtual environment that sees the system packages, activate it, and install the package from {APPS} in it:'), change('/usr/bin/python3 -m venv --system-site-packages <new venv>')], f.lines('virtual environment|not found'), forum(12979, 3090, 11705))
+    if f.has('invalid ELF header'):
+        return None         # that is not a library at all, for example a .py file in the place of the .so
     if f.has(r'is not an NMS type|undefined symbol: \w+|Could not load lib \S*(?:lib\w+\.so)|cannot open shared object file[^\n]*post') and f.has(r'gst|tappas|post_?process|hailo-rpi5-examples|basic_pipelines|detection\.py|libgsthailo'):
-        return Finding('examples-too-old', 78, 'The post-processing library does not fit the installed Hailo version', 'The .so files that read the model output are built for one TAPPAS and HailoRT version. After an update, or when the build step failed, they are old or missing.',
-                       [look('dpkg -l | grep -i -E "hailort|tappas"'), note(f'hailo-rpi5-examples and the old TAPPAS apps are no longer updated. Get the newest {APPS} and run its installer:'), change('sudo ./install.sh'), note('Your own post-processing .so: compile it again after every update.')], f.lines('NMS type|undefined symbol|Could not load|shared object'), forum(8361, 2724))
+        old = [note('Your own C++ program with HailoRT 4.20.0? One user got "is not an NMS type" only with 4.20.0. With 4.19.0 for driver and library it worked.')] if f.has('is not an NMS type') else []
+        return Finding('examples-too-old', 68, 'The post-processing library may not fit the installed Hailo version', 'The .so files that read the model output are built for one TAPPAS and HailoRT version. After an update, or when the build step failed, they are old or missing.',
+                       [look('dpkg -l | grep -i -E "hailort|tappas"')] + old + [note(f'hailo-rpi5-examples and the old TAPPAS apps are no longer updated. Get the newest {APPS} and run its installer:'), change('sudo ./install.sh'), note('Your own post-processing .so: compile it again after every update.')], f.lines('NMS type|undefined symbol|Could not load|shared object'), forum(8361, 2724))
     if f.has(r'hailo-rpi5-examples') and f.has(r'error:[^\n]*(?:shared_ptr|HailoTensor|vstream_info)|vstream_info[^\n]{0,30}missing|compile_postprocess[^\n]*(?:fail|error)'):
         return Finding('examples-too-old', 85, 'hailo-rpi5-examples does not compile against the current TAPPAS', 'The repository is marked as outdated by Hailo.', [note(f'Use {APPS} instead: clone it and run its installer.'), change('sudo ./install.sh')], f.lines('error:|vstream_info'), forum(18394) + ['https://github.com/hailo-ai/hailo-rpi5-examples'])
     return None

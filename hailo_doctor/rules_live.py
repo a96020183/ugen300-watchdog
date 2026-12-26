@@ -46,6 +46,9 @@ def nothing_here(f):
 def driver_missing_for_kernel(f):
     if not _live(f) or not f.lspci_hailo or not f.has('^no Hailo driver is loaded'):
         return None
+    if f.has('^inside a container$'):
+        return Finding('driver-not-loaded', 92, 'The Hailo driver is not loaded on the computer that runs this container', 'A container uses the driver of its host. Nothing that you install in here can replace it.',
+                       reinstall(f), f.lines('no Hailo driver is loaded|inside a container'), ['https://community.hailo.ai/t/2358'])
     if f.has('^no Hailo driver is built for this kernel'):
         return Finding('driver-not-loaded', 95, f'There is no Hailo driver for the running kernel {f.kernel or ""}'.strip(), 'The driver is compiled for one kernel version. After a kernel update it has to be built again, which dkms does by itself when the kernel headers are installed.',
                        [look('dkms status; ls /lib/modules')] + reinstall(f), f.lines('no Hailo driver'), ['https://community.hailo.ai/t/18278'])
