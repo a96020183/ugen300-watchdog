@@ -29,11 +29,13 @@ Setup: ASUS UX310UQ notebook, Windows 10, HailoRT 5.3.2, USB-C at 1.5 A.
 
 In the recovery files, `ROBINSAVE_CHIP_FAKE` is set to `hailo_harness:chip_qwen`. In spite of its name this is the real chip: it loads the normal backend and keeps the language model on the stick, where the app itself would have moved it to the CPU ([source](https://github.com/a96020183/RobinSave/blob/main/tools/hailo_harness.py)).
 
-## Four things the real device taught me
+## What the real device taught me
 
 - Do not fake an unplug with `pnputil /disable-device` while HailoRT holds the stick. Windows queues the disable for the next boot and the stick keeps working, then comes back disabled after the next replug or reboot.
 - Keep the physical device object alive when you read the temperature. `vdevice.get_physical_devices()[0].control` on one line releases the device, and every later read fails.
 - Kernel-PnP event 1010 did not appear on a real unplug, so the app's own errors (`HAILO_LIBUSB_FAILURE`, `HAILO_OUT_OF_PHYSICAL_DEVICES`) are the signal to watch.
+- On Windows, only one process can open the stick. Every other one gets `LIBUSB_ERROR_ACCESS` and `HAILO_LIBUSB_FAILURE` (98), which reads like a driver fault. `hailortcli scan` still lists the stick.
+- `hailortcli run` refuses the Hailo-10H and points to `run2`.
 - Swapping one LLM HEF for another inside the same process broke the device (`HAILO_TIMEOUT`, then `HAILO_INVALID_OPERATION`). Start a new child to change models.
 
 ## What it does not do

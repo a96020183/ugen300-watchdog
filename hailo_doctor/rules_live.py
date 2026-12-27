@@ -68,6 +68,37 @@ def chip_hangs(f):
 
 
 @rule
+def stick_in_use(f):
+    """Measured on a UGen300 on Windows: while one program holds the stick, every other one gets LIBUSB_ERROR_ACCESS, also "fw-control identify"."""
+    if not f.has(r'LIBUSB_ERROR_(?:ACCESS|BUSY)'):
+        return None
+    ev, held = f.lines('LIBUSB_ERROR'), ['https://github.com/a96020183/ugen300-watchdog/blob/main/docs/watchdog.md']
+    one = [note('One program, several models: open one VDevice and put all models on it. A program that has crashed can leave a process behind that still holds the stick.')]
+    if on_windows(f) or f.has('LIBUSB_ERROR_BUSY'):
+        return Finding('stick-in-use', 82 if f.has(r'VID_0B05&PID_1D6F|LIBUSB_ERROR_BUSY') else 74, 'The stick is there, but something else already holds it: another program, or another VDevice in the same program', 'Only one process at a time can open the stick.',
+                       [look('Get-Process | Where-Object { $_.Modules.ModuleName -match "libhailort" }   # in PowerShell: the programs that use HailoRT' if on_windows(f) else 'ps aux | grep -i hailo'), note('Close that program and try again.')] + one, ev, held)
+    return Finding('stick-permission', 72, 'This user may not open the stick, or another program holds it', 'On Linux, libusb says "access" when the rights are missing. The package hailort-usb-driver normally sets them.',
+                   [look('ls -l /dev/bus/usb/*/*; id'), look('ps aux | grep -i hailo'), note('Unplug the stick and plug it in again after installing hailort-usb-driver.')] + one, ev, ['https://libusb.sourceforge.io/api-1.0/group__libusb__dev.html'])
+
+
+@rule
+def run_is_not_for_this_chip(f):
+    if f.has(r'The "run" command is not supported for this device type'):
+        return Finding('use-run2', 95, '"hailortcli run" does not work with this chip, "hailortcli run2" does', 'The old command is only for the Hailo-8 family.',
+                       [look('hailortcli run2 -t 5 set-net <model.hef>')], f.lines('is not supported for this device type'), ['https://github.com/a96020183/ugen300-watchdog/blob/main/docs/watchdog.md'], 'limit')
+    return None
+
+
+@rule
+def weak_usb_port(f):
+    m = f.has(r'USB-C source electrical current advertised: ([\d.]+) ?A')
+    if m and float(m.group(1).rstrip('.')) < 3:
+        return Finding('weak-usb-port', 40, f'This USB-C port offers only {m.group(1)} A', 'The stick works, but HailoRT says that it may run slower. It wants 3 A.',
+                       [note('Try another USB-C port, or a powered USB-C hub that offers 3 A.')], f.lines('current advertised'), ['https://github.com/a96020183/ugen300-watchdog/blob/main/docs/watchdog.md'], 'limit')
+    return None
+
+
+@rule
 def firmware_differs(f):
     if _live(f) and f.firmware and f.library and ver(f.firmware)[:2] != ver(f.library)[:2]:
         return Finding('firmware-mismatch', 71, f'The firmware on the chip is {f.firmware} and HailoRT is {f.library}', 'The driver loads the firmware when the chip starts. After an upgrade the old one keeps running until the power was off once.',

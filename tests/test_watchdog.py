@@ -14,7 +14,7 @@ sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 
 import ugen300_watchdog  # noqa: E402
-from ugen300_watchdog import ChipGone, ChipHung, ChipProcess, Supervisor, SupervisorSwitching, Watch, is_timeout  # noqa: E402
+from ugen300_watchdog import ChipGone, ChipHung, ChipProcess, Supervisor, SupervisorSwitching, Watch, is_timeout, read_thermal  # noqa: E402
 
 
 class Cpu:
@@ -72,6 +72,36 @@ class ChipProcessTest(unittest.TestCase):
         finally:
             c.release()
         self.assertFalse(c.proc.is_alive())
+
+    def test_temperature_keeps_the_device_open(self):
+        """pyHailoRT closes a physical device when the last reference to it goes. Seen on a real UGen300: every reading failed."""
+        class Temperature:
+            ts0_temperature, ts1_temperature = 39.96, 41.2
+
+        class Control:
+            open = True
+
+            def get_chip_temperature(self):
+                if not self.open:
+                    raise RuntimeError('The device in use has been released')
+                return Temperature
+
+            def get_throttling_state(self):
+                raise RuntimeError('HAILO_UNSUPPORTED_FW_VERSION')
+
+        class Device:
+            def __init__(self):
+                self.control = Control()
+
+            def __del__(self):
+                self.control.open = False
+
+        class VDevice:
+            def get_physical_devices(self):
+                return [Device()]
+        t = read_thermal(VDevice())
+        self.assertEqual((t['ts0_c'], t['ts1_c'], t['max_c']), (40.0, 41.2, 41.2))
+        self.assertNotIn('temperature_error', t)
 
     def test_hang_is_killed_in_budget(self):
         c = chip()

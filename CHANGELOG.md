@@ -26,6 +26,7 @@ Versions follow [semantic versioning](https://semver.org/). Before 1.0, a minor 
 - Ctrl+C no longer kills the child in the middle of a call.
 - A call that finds the device busy, and an input that both the chip and the CPU refuse, no longer lead to a restart.
 - A CPU spare that failed to load is tried again, and the error says why it failed.
+- The chip temperature was never read: pyHailoRT had already closed the device. So `hot_c` had no effect in 0.1.0 and 0.2.0, except for objects with a `thermal()` of their own. Found on a real UGen300.
 - One bad temperature reading no longer ends the heartbeat.
 - An app that never pauses now gets a temperature reading too. Before, it had no protection against heat at all.
 - A hot chip is used as long as the CPU spare is not ready. Before, such a call failed.

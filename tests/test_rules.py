@@ -46,6 +46,11 @@ CASES = [   # (rule, expected id, text). The texts are made up: the message itse
     ('desc_page_size', 'desc-page-size', '[HailoRT] [error] CHECK failed - max_desc_page_size given 16384 is bigger than hw max desc page size 4096'),
     ('harmless_logs', 'harmless-log', 'hailo 0001:01:00.0: Failed to write file hailo/hailo8_fw_cfg.bin'),
     ('harmless_logs', 'pcie-corrected', 'hailo 0000:01:00.0: PCIe Bus Error: severity=Corrected, type=Physical Layer'),
+    # rules_live, seen on a real UGen300
+    ('stick_in_use', 'stick-in-use', 'UGen300 on Windows 11\n[HailoRT] [error] CHECK failed - Failed to open USB device, libusb error: LIBUSB_ERROR_ACCESS'),
+    ('stick_in_use', 'stick-permission', 'UGen300 on Ubuntu 24.04\n[HailoRT] [error] CHECK failed - Failed to open USB device, libusb error: LIBUSB_ERROR_ACCESS'),
+    ('run_is_not_for_this_chip', 'use-run2', '[HailoRT CLI] [error] CHECK failed - The "run" command is not supported for this device type! Use "run2" instead.'),
+    ('weak_usb_port', 'weak-usb-port', '[HailoRT] [warning] USB-C source electrical current advertised: 1.5A. The module may run in reduced-performance mode.'),
     # rules_install
     ('python_import', 'binding-broken', "ModuleNotFoundError: No module named 'hailo_platform.pyhailort._pyhailort'"),
     ('python_import', 'hailort-missing', "[info] HailoRT Version: Not Installed\nModuleNotFoundError: No module named 'hailo_platform'"),

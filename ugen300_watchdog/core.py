@@ -42,11 +42,12 @@ class SupervisorSwitching(RuntimeError):
 
 def read_thermal(obj):
     """Temperature of the first physical Hailo device behind `obj` (an object with .vdevice, or a VDevice).
-    pyHailoRT: VDevice.get_physical_devices()[0].control.get_chip_temperature() / get_throttling_state()."""
+    pyHailoRT releases a physical device as soon as nothing refers to it any more, so `device` has to live until the last read."""
     out = {'at': time.strftime('%Y-%m-%d %H:%M:%S')}
     vdev = getattr(obj, 'vdevice', obj)
     try:
-        ctl = vdev.get_physical_devices()[0].control
+        device = vdev.get_physical_devices()[0]
+        ctl = device.control
     except Exception as exc:
         return {**out, 'error': f'no physical device: {exc!r}'[:200]}
     try:

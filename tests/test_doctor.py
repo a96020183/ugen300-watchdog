@@ -419,6 +419,13 @@ class Run(unittest.TestCase):
                 os.environ.pop('HAILORT_LOGGER_PATH') if old is None else os.environ.update(HAILORT_LOGGER_PATH=old)
         self.assertEqual(d['new lines in hailort.log'], 'new line')
 
+    def test_the_two_log_files_say_the_same_thing_once(self):
+        """HailoRT writes each message into two files, and one of them also names the process."""
+        one = '[2026-12-28 02:21:41.173] [18188] [HailoRT] [info] [vdevice.cpp:229] Creating vdevice'
+        two = one.replace('] [18188]', '] [12948] [18188]')
+        self.assertEqual(runner._same(one), runner._same(two))
+        self.assertNotEqual(runner._same(one), runner._same(two.replace('Creating', 'Closing')))
+
     def test_unknown_program(self):
         parts, failed = runner.run_command(['no-such-program-xyz'])
         self.assertTrue(failed and 'not found' in parts[-1][1])
@@ -436,7 +443,8 @@ class Run(unittest.TestCase):
     def test_ctrl_c_ends_the_command_but_not_the_report(self):
         with tempfile.TemporaryDirectory() as t:
             env = dict(os.environ, PYTHONPATH=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-            p = subprocess.Popen([sys.executable, '-m', 'hailo_doctor', '--run', sys.executable, '-c', 'import time; print("frame 1"); time.sleep(60)'], cwd=t, env=env, stdout=subprocess.PIPE, start_new_session=True)
+            p = subprocess.Popen([sys.executable, '-m', 'hailo_doctor', '--run', sys.executable, '-c', 'import time; print("frame 1"); time.sleep(60)'], cwd=t, env=env, stdout=subprocess.PIPE, start_new_session=True,
+                                 preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))     # a shell starts background jobs with Ctrl+C switched off
             while b'frame 1' not in p.stdout.readline():
                 pass
             os.killpg(p.pid, signal.SIGINT)

@@ -41,6 +41,11 @@ def _new_lines(path, start):
         return []
 
 
+def _same(line):
+    """Both log files get the same message, but one of them also names the process: [time] [process] [thread]."""
+    return re.sub(r'^(\[[^\]]*\])(?: \[\d+\])+', r'\1', line)
+
+
 def _decode(line):
     try:
         return line.decode('utf-8')
@@ -206,8 +211,8 @@ def run_command(cmd):
     parts.append(('output', out.text() or '(the command printed nothing)'))
     seen = set()
     for path, start in logs.items():
-        new = [x for x in _new_lines(path, start) if x.strip() and x not in seen]
-        seen.update(new)
+        new = [x for x in _new_lines(path, start) if x.strip() and _same(x) not in seen]
+        seen.update(map(_same, new))
         if new:
             parts.append(('new lines in hailort.log', _shorten('\n'.join(new[-LOG_TAIL:]))))
     parts += [('model file ' + os.path.basename(m), _model(m)) for m in _models(cmd)]
