@@ -48,6 +48,7 @@ CASES = [   # (rule, expected id, text). The texts are made up: the message itse
     ('harmless_logs', 'pcie-corrected', 'hailo 0000:01:00.0: PCIe Bus Error: severity=Corrected, type=Physical Layer'),
     # rules_live, seen on a real UGen300
     ('device_busy', 'device-busy', 'UGen300 on Windows 11\n[HailoRT] [error] CHECK failed - Failed to open USB device, libusb error: LIBUSB_ERROR_ACCESS\nstatus=HAILO_LIBUSB_FAILURE(98)'),
+    ('stick_refuses', 'stick-refuses', '[HailoRT] [error] CHECK_SUCCESS failed with status=12133 - Failed to connect to USB device on port HAILO_INVALID_OPERATION(6)'),
     ('stick_permission', 'stick-permission', 'UGen300 on Ubuntu 24.04\n[HailoRT] [error] CHECK failed - Failed to open USB device, libusb error: LIBUSB_ERROR_ACCESS'),
     ('run_is_not_for_this_chip', 'use-run2', '[HailoRT CLI] [error] CHECK failed - The "run" command is not supported for this device type! Use "run2" instead.'),
     ('weak_usb_port', 'weak-usb-port', '[HailoRT] [warning] USB-C source electrical current advertised: 1.5A. The module may run in reduced-performance mode.'),
