@@ -40,12 +40,14 @@ class SupervisorSwitching(RuntimeError):
     """The chip failed and the CPU spare is still loading."""
 
 
-_NO_THROTTLING_STATE = []      # set once the firmware says it cannot report throttling: stop asking (each try logs two errors)
+# Set once the firmware says it cannot report throttling: stop asking, because each try logs two errors. One list per process, and
+# the watchdog's child opens one device. If you call read_thermal yourself on two devices, the second one is not asked either.
+_NO_THROTTLING_STATE = []
 
 
 def read_thermal(obj):
     """Temperature of the first physical Hailo device behind `obj` (an object with .vdevice, or a VDevice).
-    pyHailoRT: VDevice.get_physical_devices()[0].control.get_chip_temperature() / get_throttling_state()."""
+    Keeps the physical Device object while it reads: on HailoRT 5.3.2 its .control stops working once that object is collected."""
     out = {'at': time.strftime('%Y-%m-%d %H:%M:%S')}
     vdev = getattr(obj, 'vdevice', obj)
     try:

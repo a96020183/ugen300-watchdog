@@ -1,5 +1,5 @@
 """The installation works, but running a model fails, stops or gets slow."""
-from .base import APPS_ISSUES, DEVZONE, DRIVERS, PI5_ISSUES, Finding, change, forum, look, note, rule
+from .base import APPS_ISSUES, DEVZONE, DRIVERS, PI5_ISSUES, Finding, change, forum, look, note, on_windows, rule
 from .facts import ver
 from .rules_live import _live, _seen, _usb
 
@@ -95,10 +95,10 @@ def llama_loop(f):
 
 @rule
 def device_busy(f):
-    if 'windows' in f.systems and 98 in f.status and f.has(r'LIBUSB_ERROR_ACCESS') and not f.has(r'\| status (?!OK\b)[^|\n]*\| Code [1-9]'):
+    if on_windows(f) and f.has(r'LIBUSB_ERROR_ACCESS') and not f.has(r'\| status (?!OK\b)[^|\n]*\| Code [1-9]'):
         # Seen on a UGen300 under Windows: while one program holds the chip, the next one gets LIBUSB_ERROR_ACCESS.
-        # (On Linux the same text usually means missing USB permissions, so it is not read as busy there.)
-        return Finding('device-busy', 86, 'Something else already holds the chip: another program, or another VDevice in the same program',
+        # (On Linux the same text usually means missing USB permissions, so it is not read as busy there: rules_live.stick_permission.)
+        return Finding('device-busy', 86 if 98 in f.status else 74, 'Something else already holds the chip: another program, or another VDevice in the same program',
                        'Over USB only one program can open the chip at a time. The next one gets LIBUSB_ERROR_ACCESS (HAILO_LIBUSB_FAILURE, 98).',
                        [look('tasklist | findstr /i "python hailo"'), note('Close the other program that uses the chip (a web app or a script that is still running), then try again.'),
                         note('Nothing else is running and it still fails: unplug the device for 5 seconds. If that does not help, check the driver in Device Manager.')],

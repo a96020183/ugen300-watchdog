@@ -15,7 +15,7 @@ The CPU side was a stand-in that answers at once. So this shows that no call was
 | Generation that runs past its limit of 3 s, 3 times | answered by the CPU side after 3.0 s; back on the chip in 9.8 to 10.0 s | [llm][m2] |
 | One hour without a pause, child killed 29 times | 343,856 calls, 0 lost, 343,024 of them on the chip; back in 1.2 to 2.0 s; the slowest call took 3.2 s | [hour][m3] |
 
-The chip temperature could not be read in this run. pyHailoRT had already closed the device (see below), so `hot_c` had no effect. The fix was checked on the same stick an hour later: 5 of 5 readings in three minutes, at most 41.6 °C ([after the fix][m4]). What happens above `hot_c` has only been tested with a stand-in chip.
+The chip temperature could not be read in this run. pyHailoRT had already closed the device (see below), so `hot_c` had no effect. The fix was checked on the same stick later that night: 5 readings in three minutes, at most 41.6 °C ([after the fix][m4]). What happens above `hot_c` has only been tested with a stand-in chip.
 
 Not tested with this package: pulling the stick. That was only done in RobinSave, below.
 
@@ -62,7 +62,7 @@ In the recovery files, `ROBINSAVE_CHIP_FAKE` is set to `hailo_harness:chip_qwen`
 - Kernel-PnP event 1010 did not appear on a real unplug, so the app's own errors (`HAILO_LIBUSB_FAILURE`, `HAILO_OUT_OF_PHYSICAL_DEVICES`) are the signal to watch.
 - On Windows, only one process can open the stick. Every other one gets `LIBUSB_ERROR_ACCESS` and `HAILO_LIBUSB_FAILURE` (98), which reads like a driver fault. `hailortcli scan` still lists the stick.
 - `hailortcli run` refuses the Hailo-10H and points to `run2`.
-- Swapping one LLM HEF for another inside the same process broke the device (`HAILO_TIMEOUT`, then `HAILO_INVALID_OPERATION`). Start a new child to change models.
+- Releasing one LLM and loading another on the same VDevice broke the device (`HAILO_TIMEOUT`, then `HAILO_INVALID_OPERATION`), with Qwen2-1.5B and Qwen2.5-1.5B in either order. Start a new child to change models.
 
 ## What it does not do
 

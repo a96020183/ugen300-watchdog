@@ -288,10 +288,17 @@ class LiveCheck(unittest.TestCase):
     def test_usb_chip_held_by_another_program_on_windows(self):
         self.assertEqual(best(self.WIN_USB_BUSY), 'device-busy')
 
+    def test_libusb_access_alone_is_only_worth_checking(self):
+        d = diagnose('UGen300 on Windows 11\n[HailoRT] [error] CHECK failed - Failed to open USB device, libusb error: LIBUSB_ERROR_ACCESS')
+        self.assertEqual((d.findings[0].id, d.sure), ('device-busy', False))
+
     def test_libusb_access_is_not_called_busy_elsewhere(self):
         linux = self.WIN_USB_BUSY.replace('Windows 10 build 19045 AMD64', 'Ubuntu 24.04 LTS\nLinux kernel 6.8.0 x86_64').replace(
             'UGen300 USB AI Accelerator (Hailo-10H) | status OK | Code 0 | USB\\VID_0B05&PID_1D6F\\<removed>', 'Bus 001 Device 003: ID 0b05:1d6f')
         self.assertNotEqual(best(linux), 'device-busy')                     # on Linux this is usually USB permissions
+        lines = self.WIN_USB_BUSY.split('identify\n')[1]
+        for place in ('UGen300 on Windows 11 with WSL2 (Ubuntu 22.04)\n', 'It works on my Windows 11 PC. On Ubuntu 24.04 I get this:\n'):
+            self.assertNotEqual(best(place + lines), 'device-busy', place)
         broken = self.WIN_USB_BUSY.replace('status OK | Code 0', 'status Error | Code 28')
         self.assertNotEqual(best(broken), 'device-busy')                    # Device Manager reports a driver problem
 

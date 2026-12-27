@@ -72,7 +72,7 @@ python3 -m hailo_doctor --report report.md                # the report without r
 
 Your own command does whatever it always does; only the checks are read-only. On Windows, a C or C++ program that crashes can lose its last lines. Names, addresses, serial numbers and passwords are removed as far as they are recognised, so read the report before you post it.
 
-Why a report: in 118 of 383 fault threads on Hailo's forum (2024 to 2026), a helper first had to ask for more, such as the full error, the model file or the versions, and in 38 of those the asker never posted again. Going by the lists, this report would have held everything that was asked for in 55 of the 118, and part of it in 33 more. People now post more of this themselves: of 13 fault threads since November 2026, one was asked for more.
+Why a report: in 118 of 383 fault threads on Hailo's forum (2024 to 2026), a helper first had to ask for more, such as the full error, the model file or the versions, and in 38 of those the asker never posted again. Going by the lists, this report would have held everything that was asked for in 55 of the 118, and part of it in 33 more. Newer threads may differ: of 13 fault threads since November 2026, one was asked for more, and seven had no reply at all.
 
 ## How often does it find the cause
 
@@ -136,7 +136,7 @@ if __name__ == '__main__':                  # needed: the child process imports 
     sup.release()
 ```
 
-`my_app.chip:build` runs **inside the child**. It returns an object whose methods you call by name, plus an optional `release()`. With `Supervisor(None, ...)` instead of `open_chip()` the app starts on the CPU and opens the chip in the background, so it also starts when the stick is not plugged in. A fuller example is in [`examples/speech_and_llm.py`](https://github.com/a96020183/ugen300-watchdog/blob/main/examples/speech_and_llm.py).
+`my_app.chip:build` runs **inside the child**. It returns an object whose methods you call by name, plus an optional `release()`. With `Supervisor(None, ...)` instead of `open_chip()` the app starts without the chip and opens it in the background, so it also starts when the stick is not plugged in. Until your CPU model has loaded, `call()` raises `SupervisorSwitching`: catch it and try again. A fuller example is in [`examples/speech_and_llm.py`](https://github.com/a96020183/ugen300-watchdog/blob/main/examples/speech_and_llm.py).
 
 Install it into the environment of your app with `pip install git+https://github.com/a96020183/ugen300-watchdog`. On a Raspberry Pi, make that environment with `python3 -m venv --system-site-packages`, or it will not see the Hailo packages from apt.
 
