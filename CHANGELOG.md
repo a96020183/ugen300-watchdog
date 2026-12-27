@@ -2,7 +2,7 @@
 
 Versions follow [semantic versioning](https://semver.org/). Before 1.0, a minor version may change the interface.
 
-## 0.3.0 (not released yet)
+## 0.3.0 (2026-12-28)
 
 ### Added
 

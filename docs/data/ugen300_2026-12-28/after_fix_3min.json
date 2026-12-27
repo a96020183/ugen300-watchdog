@@ -1,0 +1,49 @@
+{
+ "package": "0.3.0",
+ "platform": "Windows-10-10.0.19045-SP0",
+ "hef": "yolox_tiny.hef",
+ "minutes": 3.0,
+ "calls": 17178,
+ "chip": 17149,
+ "cpu": 29,
+ "lost": 0,
+ "errors": [],
+ "kills": 1,
+ "back_s": [
+  1.2
+ ],
+ "slowest_s": 0.31,
+ "hailort": "5.3.2",
+ "passed": true,
+ "watch": {
+  "readings": 5,
+  "now_c": 41.6,
+  "max_c": 41.6,
+  "hot_now": false,
+  "hot_c": 85.0,
+  "found_dead": 0,
+  "throttled_readings": 0
+ },
+ "health": {
+  "serving": "chip",
+  "gave_up": false,
+  "hot": false,
+  "wedged": false,
+  "failed_restarts": 0,
+  "restart_error": null,
+  "recoveries": 1,
+  "last_failure": [
+   "03:46:20",
+   "ChipGone('chip process ended (EOFError())')"
+  ],
+  "last_recovery_s": 0.9,
+  "hedged": {},
+  "consecutive_errors": {
+   "once": 0,
+   "busy once": 0
+  },
+  "spare_ready": true,
+  "spare_error": null,
+  "restarting": false
+ }
+}

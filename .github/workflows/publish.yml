@@ -32,6 +32,7 @@ jobs:
           path: dist/
   pypi:
     needs: build
+    if: vars.PYPI_READY == 'true'   # set this repository variable once PyPI knows this workflow as a trusted publisher
     runs-on: ubuntu-24.04
     environment: pypi
     permissions:

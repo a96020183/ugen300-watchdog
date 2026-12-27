@@ -31,14 +31,27 @@ def main():
         sup._loader.join(10)
         watch = Watch(sup)
         t0 = time.monotonic()
-        tick = watch.tick
+        tick, readings, gaps, over = watch.tick, [], [], threading.Event()
 
         def timed():        # how long one reading keeps the chip from the next call
             n, a0 = len(watch.log), time.monotonic()
             tick()
             if len(watch.log) > n:
                 r['thermal_s'].append(round(time.monotonic() - a0, 3))
+                readings.append((a0, time.monotonic()))
         watch.tick = timed
+
+        def pulse():        # a thread that only sleeps: when it is late too, the whole computer stood still
+            last = time.monotonic()
+            while not over.wait(0.05):
+                now = time.monotonic()
+                if now - last > 0.3:
+                    gaps.append((last, now))
+                last = now
+        threading.Thread(target=pulse, daemon=True).start()
+
+        def shared(spans, a, b):
+            return round(sum(max(0.0, min(b, y) - max(a, x)) for x, y in spans[-50:]), 2)
         next_kill, old, seen = t0 + a.every_s, None, t0
         while time.monotonic() - t0 < a.minutes * 60:
             now = time.monotonic()
@@ -60,7 +73,11 @@ def main():
             took = round(time.monotonic() - t1, 2)
             r['slowest_s'] = max(r['slowest_s'], took)
             if took > 0.3:
-                r['slowest'] = sorted(r['slowest'] + [[took, method, by, round(t1 - t0, 1), None if killed_at is None else round(t1 - killed_at, 1)]], reverse=True)[:40]
+                time.sleep(0.12)        # let the two other threads write down what they saw
+                end = t1 + took
+                r['slowest'].append({'s': took, 'call': method, 'by': by, 'at_s': round(t1 - t0, 1), 'clock': time.strftime('%H:%M:%S'), 'since_kill_s': None if killed_at is None else round(t1 - killed_at, 1),
+                                     'reading_s': shared(readings, t1, end), 'computer_stalled_s': shared(gaps, t1, end)})
+                r['slowest'] = sorted(r['slowest'], key=lambda x: -x['s'])[:60]
             if killed_at is not None and sup.primary is not old and not sup.primary_failed:
                 r['kills'] += 1
                 r['back_s'].append(round(time.monotonic() - killed_at, 1))

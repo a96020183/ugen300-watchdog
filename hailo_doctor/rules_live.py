@@ -68,18 +68,12 @@ def chip_hangs(f):
 
 
 @rule
-def stick_in_use(f):
-    """Measured on a UGen300 on Windows: while one program holds the stick, every other one gets LIBUSB_ERROR_ACCESS, also "fw-control identify"."""
-    if not f.has(r'LIBUSB_ERROR_(?:ACCESS|BUSY)'):
+def stick_permission(f):
+    """On Windows the same message means that another program holds the stick: device_busy."""
+    if not f.has('LIBUSB_ERROR_ACCESS') or on_windows(f):
         return None
-    ev, held = f.lines('LIBUSB_ERROR'), ['https://github.com/a96020183/ugen300-watchdog/blob/main/docs/watchdog.md']
-    one = [note('One program, several models: open one VDevice and put all models on it. A program that has crashed can leave a process behind that still holds the stick.')]
-    if on_windows(f) or f.has('LIBUSB_ERROR_BUSY'):
-        return Finding('stick-in-use', 82 if f.has(r'VID_0B05&PID_1D6F|LIBUSB_ERROR_BUSY') else 74, 'The stick is there, but something else already holds it: another program, or another VDevice in the same program', 'Only one process at a time can open the stick.',
-                       [look('Get-Process | Where-Object { $_.Modules.ModuleName -match "libhailort" }   # in PowerShell: the programs that use HailoRT' if on_windows(f) else 'ps aux | grep -i hailo'), note('Close that program and try again.')] + one
-                       + [note('Nothing else uses it? Restart the computer. If it stays like this, install HailoRT again: that also brings the USB driver.')], ev, held)
     return Finding('stick-permission', 72, 'This user may not open the stick, or another program holds it', 'On Linux, libusb says "access" when the rights are missing. The package hailort-usb-driver normally sets them.',
-                   [look('ls -l /dev/bus/usb/*/*; id'), look('ps aux | grep -i hailo'), note('Unplug the stick and plug it in again after installing hailort-usb-driver.')] + one, ev, ['https://libusb.sourceforge.io/api-1.0/group__libusb__dev.html'])
+                   [look('ls -l /dev/bus/usb/*/*; id'), look('ps aux | grep -i hailo'), note('Unplug the stick and plug it in again after installing hailort-usb-driver.')], f.lines('LIBUSB_ERROR'), ['https://libusb.sourceforge.io/api-1.0/group__libusb__dev.html'])
 
 
 @rule

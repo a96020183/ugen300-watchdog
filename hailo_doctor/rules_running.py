@@ -95,6 +95,14 @@ def llama_loop(f):
 
 @rule
 def device_busy(f):
+    if 'windows' in f.systems and 98 in f.status and f.has(r'LIBUSB_ERROR_ACCESS') and not f.has(r'\| status (?!OK\b)[^|\n]*\| Code [1-9]'):
+        # Seen on a UGen300 under Windows: while one program holds the chip, the next one gets LIBUSB_ERROR_ACCESS.
+        # (On Linux the same text usually means missing USB permissions, so it is not read as busy there.)
+        return Finding('device-busy', 86, 'Something else already holds the chip: another program, or another VDevice in the same program',
+                       'Over USB only one program can open the chip at a time. The next one gets LIBUSB_ERROR_ACCESS (HAILO_LIBUSB_FAILURE, 98).',
+                       [look('tasklist | findstr /i "python hailo"'), note('Close the other program that uses the chip (a web app or a script that is still running), then try again.'),
+                        note('Nothing else is running and it still fails: unplug the device for 5 seconds. If that does not help, check the driver in Device Manager.')],
+                       f.lines(r'LIBUSB_ERROR_ACCESS|LIBUSB_FAILURE'), ['https://github.com/a96020183/ugen300-watchdog/blob/main/docs/watchdog.md'])
     if not {73, 74} & set(f.status) and not f.has(r'not enough free devices|(?:hailo|pcie?|chip|accelerator|\bh1x\b)[^\n]{0,40}(?:is )?(?:already )?in use(?!\W{0,2}(?:false|no\b))'):
         return None
     if 73 not in f.status and (_live(f) and not _seen(f) or f.lspci_hailo is False and not _usb(f)):

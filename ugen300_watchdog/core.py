@@ -40,14 +40,17 @@ class SupervisorSwitching(RuntimeError):
     """The chip failed and the CPU spare is still loading."""
 
 
+_NO_THROTTLING_STATE = []      # set once the firmware says it cannot report throttling: stop asking (each try logs two errors)
+
+
 def read_thermal(obj):
     """Temperature of the first physical Hailo device behind `obj` (an object with .vdevice, or a VDevice).
-    pyHailoRT releases a physical device as soon as nothing refers to it any more, so `device` has to live until the last read."""
+    pyHailoRT: VDevice.get_physical_devices()[0].control.get_chip_temperature() / get_throttling_state()."""
     out = {'at': time.strftime('%Y-%m-%d %H:%M:%S')}
     vdev = getattr(obj, 'vdevice', obj)
     try:
-        device = vdev.get_physical_devices()[0]
-        ctl = device.control
+        dev = vdev.get_physical_devices()[0]    # keep `dev` until the end: once it is collected, its .control only says
+        ctl = dev.control                       # "The device in use has been released" (seen on HailoRT 5.3.2)
     except Exception as exc:
         return {**out, 'error': f'no physical device: {exc!r}'[:200]}
     try:
@@ -56,10 +59,16 @@ def read_thermal(obj):
         out['max_c'] = max(out['ts0_c'], out['ts1_c'])
     except Exception as exc:
         out['temperature_error'] = repr(exc)[:200]
-    try:
-        out['throttling_on'] = bool(ctl.get_throttling_state())
-    except Exception as exc:
-        out['throttling_error'] = repr(exc)[:200]
+    if _NO_THROTTLING_STATE:
+        out['throttling_error'] = _NO_THROTTLING_STATE[0]
+    else:
+        try:
+            out['throttling_on'] = bool(ctl.get_throttling_state())
+        except Exception as exc:
+            out['throttling_error'] = repr(exc)[:200]
+            if 'UNSUPPORTED_FW_VERSION' in repr(exc):       # the UGen300 on firmware 5.3.2 answers this way
+                _NO_THROTTLING_STATE.append('not supported by this firmware (asked once)')
+    del dev
     return out
 
 

@@ -15,7 +15,7 @@ The CPU side was a stand-in that answers at once. So this shows that no call was
 | Generation that runs past its limit of 3 s, 3 times | answered by the CPU side after 3.0 s; back on the chip in 9.8 to 10.0 s | [llm][m2] |
 | One hour without a pause, child killed 29 times | 343,856 calls, 0 lost, 343,024 of them on the chip; back in 1.2 to 2.0 s; the slowest call took 3.2 s | [hour][m3] |
 
-The chip temperature could not be read in this run. pyHailoRT had already closed the device (see below), so `hot_c` had no effect. This is fixed since then. The same way of reading worked in RobinSave, on the same notebook.
+The chip temperature could not be read in this run. pyHailoRT had already closed the device (see below), so `hot_c` had no effect. The fix was checked on the same stick an hour later: 5 of 5 readings in three minutes, at most 41.6 °C ([after the fix][m4]). What happens above `hot_c` has only been tested with a stand-in chip.
 
 Not tested with this package: pulling the stick. That was only done in RobinSave, below.
 
@@ -24,6 +24,7 @@ To repeat it: `tools/real_device_check.py`, `tools/llm_check.py` and `tools/soak
 [m1]: https://github.com/a96020183/ugen300-watchdog/blob/main/docs/data/ugen300_2026-12-28/short.json
 [m2]: https://github.com/a96020183/ugen300-watchdog/blob/main/docs/data/ugen300_2026-12-28/llm.json
 [m3]: https://github.com/a96020183/ugen300-watchdog/blob/main/docs/data/ugen300_2026-12-28/hour.json
+[m4]: https://github.com/a96020183/ugen300-watchdog/blob/main/docs/data/ugen300_2026-12-28/after_fix_3min.json
 
 ## Measured in RobinSave, before this package existed
 

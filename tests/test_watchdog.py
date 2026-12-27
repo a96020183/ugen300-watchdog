@@ -6,7 +6,9 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
+import weakref
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -14,6 +16,7 @@ sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 
 import ugen300_watchdog  # noqa: E402
+from ugen300_watchdog import core  # noqa: E402
 from ugen300_watchdog import ChipGone, ChipHung, ChipProcess, Supervisor, SupervisorSwitching, Watch, is_timeout, read_thermal  # noqa: E402
 
 
@@ -72,36 +75,6 @@ class ChipProcessTest(unittest.TestCase):
         finally:
             c.release()
         self.assertFalse(c.proc.is_alive())
-
-    def test_temperature_keeps_the_device_open(self):
-        """pyHailoRT closes a physical device when the last reference to it goes. Seen on a real UGen300: every reading failed."""
-        class Temperature:
-            ts0_temperature, ts1_temperature = 39.96, 41.2
-
-        class Control:
-            open = True
-
-            def get_chip_temperature(self):
-                if not self.open:
-                    raise RuntimeError('The device in use has been released')
-                return Temperature
-
-            def get_throttling_state(self):
-                raise RuntimeError('HAILO_UNSUPPORTED_FW_VERSION')
-
-        class Device:
-            def __init__(self):
-                self.control = Control()
-
-            def __del__(self):
-                self.control.open = False
-
-        class VDevice:
-            def get_physical_devices(self):
-                return [Device()]
-        t = read_thermal(VDevice())
-        self.assertEqual((t['ts0_c'], t['ts1_c'], t['max_c']), (40.0, 41.2, 41.2))
-        self.assertNotIn('temperature_error', t)
 
     def test_hang_is_killed_in_budget(self):
         c = chip()
@@ -450,6 +423,66 @@ class WatchTest(unittest.TestCase):
             self.assertEqual(len(w.log), 1)
         finally:
             sup.release()
+
+
+class _FakeVDevice:
+    """Like pyHailoRT 5.3.2: a physical Device's .control stops working once that Device object is collected."""
+    def __init__(self, throttling_unsupported=False):
+        self.throttling_unsupported, self.throttling_asked = throttling_unsupported, 0
+
+    def get_physical_devices(self):
+        return [_FakeDevice(self)]
+
+
+class _FakeDevice:
+    def __init__(self, vdev):
+        self.vdev = vdev
+
+    @property
+    def control(self):
+        return _FakeControl(self)
+
+
+class _FakeControl:
+    def __init__(self, dev):
+        self.dev, self.vdev = weakref.ref(dev), dev.vdev
+
+    def _alive(self):
+        if self.dev() is None:
+            raise RuntimeError("The device in use has been released. This can happen if 'device.release()' has been called")
+
+    def get_chip_temperature(self):
+        self._alive()
+        return types.SimpleNamespace(ts0_temperature=40.5, ts1_temperature=40.3)
+
+    def get_throttling_state(self):
+        self._alive()
+        self.vdev.throttling_asked += 1
+        if self.vdev.throttling_unsupported:
+            raise RuntimeError('libhailort failed with error: 16 (HAILO_UNSUPPORTED_FW_VERSION)')
+        return False
+
+
+class ReadThermalTest(unittest.TestCase):
+    def setUp(self):
+        core._NO_THROTTLING_STATE.clear()
+
+    tearDown = setUp
+
+    def test_the_fake_behaves_like_the_real_chip(self):
+        ctl = _FakeVDevice().get_physical_devices()[0].control      # the one-liner that read nothing on the UGen300
+        with self.assertRaises(RuntimeError):
+            ctl.get_chip_temperature()
+
+    def test_keeps_the_device_while_reading(self):
+        t = read_thermal(_FakeVDevice())
+        self.assertEqual((t.get('max_c'), t.get('throttling_on')), (40.5, False), t)
+
+    def test_unsupported_throttling_is_asked_once(self):
+        v = _FakeVDevice(throttling_unsupported=True)
+        reads = [read_thermal(v) for _ in range(3)]
+        self.assertEqual(v.throttling_asked, 1)
+        self.assertTrue(all(t.get('max_c') == 40.5 and 'throttling_on' not in t and t.get('throttling_error') for t in reads), reads)
 
 
 if __name__ == '__main__':

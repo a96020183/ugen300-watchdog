@@ -277,6 +277,24 @@ class LiveCheck(unittest.TestCase):
     def test_nothing_connected(self):
         self.assertEqual(best('== system\nWindows 10 build 19045 AMD64\n\n== devices\nno Hailo device in Device Manager\n\n== hailortcli --version\nhailortcli was not found'), 'nothing-found')
 
+    # From a UGen300 on Windows 10 while another process held the chip (12-28 notebook check, step 3).
+    WIN_USB_BUSY = ('== system\nWindows 10 build 19045 AMD64\npython 3.10.11\n\n'
+                    '== devices\nUGen300 USB AI Accelerator (Hailo-10H) | status OK | Code 0 | USB\\VID_0B05&PID_1D6F\\<removed>\n\n'
+                    '== hailortcli --version\nHailoRT-CLI version 5.3.2\n\n== hailortcli scan\nHailo Devices:\n[-] Device: usb/001:003\n\n'
+                    '== hailortcli fw-control identify\n'
+                    '[HailoRT] [error] CHECK failed - Failed to open USB device, libusb error: LIBUSB_ERROR_ACCESS\n'
+                    '[HailoRT] [error] CHECK_SUCCESS failed with status=HAILO_LIBUSB_FAILURE(98) - Failed to connect to server\n')
+
+    def test_usb_chip_held_by_another_program_on_windows(self):
+        self.assertEqual(best(self.WIN_USB_BUSY), 'device-busy')
+
+    def test_libusb_access_is_not_called_busy_elsewhere(self):
+        linux = self.WIN_USB_BUSY.replace('Windows 10 build 19045 AMD64', 'Ubuntu 24.04 LTS\nLinux kernel 6.8.0 x86_64').replace(
+            'UGen300 USB AI Accelerator (Hailo-10H) | status OK | Code 0 | USB\\VID_0B05&PID_1D6F\\<removed>', 'Bus 001 Device 003: ID 0b05:1d6f')
+        self.assertNotEqual(best(linux), 'device-busy')                     # on Linux this is usually USB permissions
+        broken = self.WIN_USB_BUSY.replace('status OK | Code 0', 'status Error | Code 28')
+        self.assertNotEqual(best(broken), 'device-busy')                    # Device Manager reports a driver problem
+
     def test_windows_does_not_see_the_device(self):
         text = '== system\nWindows 11 build 26100 AMD64\n\n== devices\nno Hailo device in Device Manager\n\n== hailortcli --version\nHailoRT-CLI version 5.3.2\n\n== hailortcli scan\nHailo devices not found'
         self.assertEqual(best(text), 'device-gone')
