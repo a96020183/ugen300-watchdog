@@ -54,7 +54,7 @@ The input is the first post of [that forum thread](https://community.hailo.ai/t/
 - It does not repair the chip, and it does not cover compiling models.
 - It often does not know the cause, and it can be wrong.
 
-**Status: alpha.** hailo-doctor has not yet run on a computer with a Hailo chip attached. So far it has run on Windows and Linux without a chip, and on text from forum threads. I own a UGen300 and no Raspberry Pi. If you run it on real hardware, working or broken, please [send the report](https://github.com/a96020183/ugen300-watchdog/blob/main/CONTRIBUTING.md).
+**Status: alpha.** Both tools have run on one real device, my UGen300 on a Windows 10 notebook. Everything else was tested without a chip, or on text from forum threads. I do not own a Raspberry Pi. If you run it on real hardware, working or broken, please [send the report](https://github.com/a96020183/ugen300-watchdog/blob/main/CONTRIBUTING.md).
 
 ## A report for your question on the forum
 
@@ -97,7 +97,7 @@ hailo-doctor
 
 ## Other tools
 
-[hailo_installer](https://github.com/giladnah/hailo_installer) also checks a Linux setup and can repair it. The doctor in [hailo-rpi5-custom-yolo](https://github.com/baig1102/hailo-rpi5-custom-yolo) is made for the Pi 5 with a Hailo-8L. Hailo's own [check_installed_packages.sh](https://github.com/hailo-ai/hailo-apps/blob/main/scripts/check_installed_packages.sh) compares versions on Linux. This one adds checks for Windows and the UGen300 (not yet run with the stick plugged in), error text that somebody pasted, and a report with the private details it recognises removed.
+[hailo_installer](https://github.com/giladnah/hailo_installer) also checks a Linux setup and can repair it. The doctor in [hailo-rpi5-custom-yolo](https://github.com/baig1102/hailo-rpi5-custom-yolo) is made for the Pi 5 with a Hailo-8L. Hailo's own [check_installed_packages.sh](https://github.com/hailo-ai/hailo-apps/blob/main/scripts/check_installed_packages.sh) compares versions on Linux. This one adds checks for Windows and the UGen300, error text that somebody pasted, and a report with the private details it recognises removed.
 
 ## The watchdog
 
@@ -140,13 +140,13 @@ if __name__ == '__main__':                  # needed: the child process imports 
 
 Install it into the environment of your app with `pip install git+https://github.com/a96020183/ugen300-watchdog`. On a Raspberry Pi, make that environment with `python3 -m venv --system-site-packages`, or it will not see the Hailo packages from apt.
 
-Measured in RobinSave on a real UGen300, before this package existed: 12.7 hours without a restart (speech and camera models on the chip), and no call lost when the stick was pulled five times. The full table with its raw files, what to expect on a Raspberry Pi AI HAT+ 2, and four things the real device taught me are in [docs/watchdog.md](https://github.com/a96020183/ugen300-watchdog/blob/main/docs/watchdog.md).
+Measured on a real UGen300: in one hour without a pause the child process was killed 29 times, and none of the 343,856 calls was lost (the CPU side was a stand-in). Before this package existed, the same design in RobinSave ran 12.7 hours without a restart, and lost no call when the stick was pulled five times. The tables with their raw files, what to expect on a Raspberry Pi AI HAT+ 2, and what the real device taught me are in [docs/watchdog.md](https://github.com/a96020183/ugen300-watchdog/blob/main/docs/watchdog.md).
 
 ## What has been tested where
 
 | | hailo-doctor | watchdog |
 |---|---|---|
-| Windows + ASUS UGen300 (USB) | not yet with the stick | stand-in chip; the same design was measured in RobinSave |
+| Windows 10 + ASUS UGen300 (USB), HailoRT 5.3.2 | one notebook: working, model file missing, stick held by another program | one notebook: killed and late calls, one hour; pulling the stick only in RobinSave |
 | Windows, Linux x86-64, Linux arm64 (CI) | rules, collecting, private details; no chip | stand-in chip |
 | Raspberry Pi 5 + AI HAT+ or AI HAT+ 2 | not yet, reports welcome | not yet, reports welcome |
 

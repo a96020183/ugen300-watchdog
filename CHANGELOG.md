@@ -13,6 +13,7 @@ Versions follow [semantic versioning](https://semver.org/). Before 1.0, a minor 
 - `hailo-doctor --report`: the same report without running anything. Names, addresses, serial numbers and passwords are removed as far as they are recognised.
 - A skill for coding assistants in `skills/hailo-doctor`.
 - `docs/evidence.md`: how the numbers in the README were made. `docs/watchdog.md`: the measurements on a real device, each with its raw file.
+- `tools/llm_check.py` and `tools/soak_check.py`: kill the child while a language model answers, and every two minutes for an hour. The results from a real UGen300 are in `docs/watchdog.md`.
 - `tools/real_device_check.py` now also lets calls run past their time limit, and `--from-cpu` checks that an app starts without the stick.
 - `Supervisor(None, ...)`: the app starts on the CPU and opens the chip in the background, also when the device is not plugged in.
 - `Supervisor.retry()`: tries the chip again after it was given up, for example when somebody has re-plugged it.

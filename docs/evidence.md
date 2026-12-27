@@ -85,4 +85,4 @@ What it cannot supply is mostly the asker's code, what exactly they did, and ans
 - The sets are small. One thread more or less moves the result by several percent.
 - Threads on a forum are the harder cases. Somebody who finds "driver version is different from library version" with a search engine does not open a thread.
 - The rules come from the same forum. Problems that nobody has posted yet are not in them.
-- It says nothing about `hailo-doctor` on a computer with a chip, where it can look for itself instead of reading a post. That has not been measured, and at the time of writing the tool has not run on such a computer.
+- It says nothing about `hailo-doctor` on a computer with a chip, where it can look for itself instead of reading a post. That has not been measured. It has run on one such computer, a Windows notebook with a UGen300, on 28 December 2026. There it called the working setup healthy and named a missing model file. When another program held the stick, and when `hailortcli run` refused the chip, it gave no cause. Both have a rule since then.

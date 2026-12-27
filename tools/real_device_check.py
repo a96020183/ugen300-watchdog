@@ -131,8 +131,12 @@ def main():
         t0 = time.monotonic()
         got = [sup.call('once') for _ in range(a.calls)]
         r['calls'] = {'n': a.calls, 'on_chip': got.count('chip'), 'mean_ms': round((time.monotonic() - t0) / max(a.calls, 1) * 1000, 1)}
-        r['thermal'] = sup.primary.thermal()
-        print(r['calls'], r['thermal'], flush=True)
+        r['thermal'], r['thermal_s'] = None, []
+        for _ in range(5):          # how long one reading keeps the chip from its next call
+            t0 = time.monotonic()
+            r['thermal'] = sup.primary.thermal()
+            r['thermal_s'].append(round(time.monotonic() - t0, 3))
+        print(r['calls'], r['thermal'], r['thermal_s'], flush=True)
         for i in range(a.kills):
             old = sup.primary
             threading.Timer(0.5, old.proc.kill).start()

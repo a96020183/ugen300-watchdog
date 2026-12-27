@@ -1,8 +1,33 @@
 # The watchdog on real devices
 
-## Measured in RobinSave on a real UGen300 (not yet this package)
+## Measured with this package on a real UGen300
 
-These numbers were measured from 2026-11-29 to 12-01 with the same design inside [RobinSave](https://github.com/a96020183/RobinSave) ([`backends/chip_process.py`](https://github.com/a96020183/RobinSave/blob/main/backends/chip_process.py)), before this package existed.
+28 December 2026, the code that became 0.3.0 ([commit 3990f3c](https://github.com/a96020183/ugen300-watchdog/commit/3990f3c)). ASUS UX310UQ notebook, Windows 10, HailoRT and firmware 5.3.2, USB-C at 1.5 A. The program ran by itself for about an hour.
+
+The CPU side was a stand-in that answers at once. So this shows that no call was lost and how soon the chip was back. It does not show how fast a CPU model answers.
+
+| | Result | Raw file |
+|---|---|---|
+| 200 calls (YOLOX-Tiny) | all on the chip, 10.4 ms each | [short][m1] |
+| Child killed in the middle of a call, 5 times | 0 calls lost; back on the chip in 0.9 to 1.1 s | [short][m1] |
+| Call that runs past its limit of 3 s, 2 times | answered by the CPU side after 3.0 s; back on the chip in 0.9 to 1.0 s | [short][m1] |
+| Child killed in the middle of an LLM generation (Qwen2-1.5B), 10 times | 0 calls lost; back on the chip in 9.9 to 10.8 s, because the model has to load again | [llm][m2] |
+| Generation that runs past its limit of 3 s, 3 times | answered by the CPU side after 3.0 s; back on the chip in 9.8 to 10.0 s | [llm][m2] |
+| One hour without a pause, child killed 29 times | 343,856 calls, 0 lost, 343,024 of them on the chip; back in 1.2 to 2.0 s; the slowest call took 3.2 s | [hour][m3] |
+
+The chip temperature could not be read in this run. pyHailoRT had already closed the device (see below), so `hot_c` had no effect. This is fixed since then. The same way of reading worked in RobinSave, on the same notebook.
+
+Not tested with this package: pulling the stick. That was only done in RobinSave, below.
+
+To repeat it: `tools/real_device_check.py`, `tools/llm_check.py` and `tools/soak_check.py`.
+
+[m1]: https://github.com/a96020183/ugen300-watchdog/blob/main/docs/data/ugen300_2026-12-28/short.json
+[m2]: https://github.com/a96020183/ugen300-watchdog/blob/main/docs/data/ugen300_2026-12-28/llm.json
+[m3]: https://github.com/a96020183/ugen300-watchdog/blob/main/docs/data/ugen300_2026-12-28/hour.json
+
+## Measured in RobinSave, before this package existed
+
+These numbers were measured from 2026-11-29 to 12-01 with the same design inside [RobinSave](https://github.com/a96020183/RobinSave) ([`backends/chip_process.py`](https://github.com/a96020183/RobinSave/blob/main/backends/chip_process.py)), on the same notebook and stick.
 
 Setup: ASUS UX310UQ notebook, Windows 10, HailoRT 5.3.2, USB-C at 1.5 A.
 
