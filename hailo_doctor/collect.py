@@ -20,6 +20,8 @@ _PS = ('Get-CimInstance Win32_PnPEntity | Where-Object { $_.PNPDeviceID -match "
 
 def find(name):
     """Full path of a program. The Windows installer of HailoRT does not always put its folder on the PATH."""
+    if os.name == 'nt' and os.path.dirname(name) and not os.path.splitext(name)[1] and os.path.isfile(name + '.exe'):
+        return name + '.exe'        # Python before 3.12 does not add .exe to a name that has a folder in front
     return shutil.which(name) or (name == 'hailortcli' and os.name == 'nt'
                                   and shutil.which(name, path=os.path.join(os.environ.get('ProgramFiles', r'C:\Program Files'), 'HailoRT', 'bin'))) or None
 

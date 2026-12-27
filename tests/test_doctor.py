@@ -380,7 +380,14 @@ class Run(unittest.TestCase):
         self.assertIn('env FOO=1', dict(runner.run_command(['FOO=1', 'python'])[0])['result'])
         self.assertIn('not found', dict(runner.run_command(['no-such-program'])[0])['result'])
 
-    @unittest.skipUnless(shutil.which('gcc') and shutil.which('stdbuf'), 'needs gcc and stdbuf')
+    @unittest.skipUnless(os.name == 'nt', 'Windows only')
+    def test_exe_may_be_left_out_after_a_folder(self):
+        with tempfile.TemporaryDirectory() as d:
+            name = os.path.join(d, 'my_app')
+            open(name + '.exe', 'wb').close()
+            self.assertEqual(collect.find(name).lower(), (name + '.exe').lower())
+
+    @unittest.skipUnless(os.name != 'nt' and shutil.which('gcc') and shutil.which('stdbuf'), 'needs Linux, gcc and stdbuf')     # on Windows such lines can be lost, see README
     def test_the_lines_before_a_crash_of_a_c_program(self):
         with tempfile.TemporaryDirectory() as d:
             with open(os.path.join(d, 'a.c'), 'w') as f:
