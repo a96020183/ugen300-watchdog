@@ -2,7 +2,7 @@
 
 ## Measured with this package on a real UGen300
 
-28 December 2026, the code that became 0.3.0 ([commit 3990f3c](https://github.com/a96020183/ugen300-watchdog/commit/3990f3c)). ASUS UX310UQ notebook, Windows 10, HailoRT and firmware 5.3.2, USB-C at 1.5 A. The program ran by itself for about an hour.
+28 December 2026, ASUS UX310UQ notebook, Windows 10, HailoRT and firmware 5.3.2, USB-C at 1.5 A. The first round ran the code of [commit 3990f3c](https://github.com/a96020183/ugen300-watchdog/commit/3990f3c). The second hour ran after the temperature fix that is in 0.3.0.
 
 The CPU side was a stand-in that answers at once. So this shows that no call was lost and how soon the chip was back. It does not show how fast a CPU model answers.
 
@@ -14,8 +14,13 @@ The CPU side was a stand-in that answers at once. So this shows that no call was
 | Child killed in the middle of an LLM generation (Qwen2-1.5B), 10 times | 0 calls lost; back on the chip in 9.9 to 10.8 s, because the model has to load again | [llm][m2] |
 | Generation that runs past its limit of 3 s, 3 times | answered by the CPU side after 3.0 s; back on the chip in 9.8 to 10.0 s | [llm][m2] |
 | One hour without a pause, child killed 29 times | 343,856 calls, 0 lost, 343,024 of them on the chip; back in 1.2 to 2.0 s; the slowest call took 3.2 s | [hour][m3] |
+| A second hour, child killed 29 times, and once the chip dropped the connection by itself | 343,766 calls, 0 lost, 343,063 of them on the chip; back in 1.2 to 1.3 s; the slowest call took 1.8 s; 118 temperature readings, at most 44.5 °C | [hour 2][m5] |
 
-The chip temperature could not be read in this run. pyHailoRT had already closed the device (see below), so `hot_c` had no effect. The fix was checked on the same stick later that night: 5 readings in three minutes, at most 41.6 °C ([after the fix][m4]). What happens above `hot_c` has only been tested with a stand-in chip.
+**One failure was not made by me.** After 28 minutes of the second hour, HailoRT reported `HAILO_COMMUNICATION_CLOSED` (62) and then `LIBUSB_ERROR_IO` while the chip temperature was being read. The call that was waiting took 1.8 s and was answered by the CPU side. The watchdog started a new child, and the chip was answering again within the same minute: 29 kills, 30 recoveries in the file. A temperature reading opens the physical device once more while the chip is working, so the reading itself may have caused this. It happened once in 118 readings under full load, and never in 4,416 readings in RobinSave, where the chip had pauses. I do not know the cause yet.
+
+The slowest call of the first hour (3.2 s) has no explanation: nothing was logged, and the chip answered it.
+
+In the first round the chip temperature could not be read, because pyHailoRT had already closed the device (see below), so `hot_c` had no effect. This is fixed since then ([first check after the fix][m4]). What happens above `hot_c` has only been tested with a stand-in chip.
 
 Not tested with this package: pulling the stick. That was only done in RobinSave, below.
 
@@ -25,6 +30,7 @@ To repeat it: `tools/real_device_check.py`, `tools/llm_check.py` and `tools/soak
 [m2]: https://github.com/a96020183/ugen300-watchdog/blob/main/docs/data/ugen300_2026-12-28/llm.json
 [m3]: https://github.com/a96020183/ugen300-watchdog/blob/main/docs/data/ugen300_2026-12-28/hour.json
 [m4]: https://github.com/a96020183/ugen300-watchdog/blob/main/docs/data/ugen300_2026-12-28/after_fix_3min.json
+[m5]: https://github.com/a96020183/ugen300-watchdog/blob/main/docs/data/ugen300_2026-12-28/hour_2.json
 
 ## Measured in RobinSave, before this package existed
 

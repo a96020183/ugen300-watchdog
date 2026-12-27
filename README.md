@@ -140,13 +140,13 @@ if __name__ == '__main__':                  # needed: the child process imports 
 
 Install it into the environment of your app with `pip install git+https://github.com/a96020183/ugen300-watchdog`. On a Raspberry Pi, make that environment with `python3 -m venv --system-site-packages`, or it will not see the Hailo packages from apt.
 
-Measured on a real UGen300: in one hour without a pause the child process was killed 29 times, and none of the 343,856 calls was lost (the CPU side was a stand-in). Before this package existed, the same design in RobinSave ran 12.7 hours without a restart, and lost no call when the stick was pulled five times. The tables with their raw files, what to expect on a Raspberry Pi AI HAT+ 2, and what the real device taught me are in [docs/watchdog.md](https://github.com/a96020183/ugen300-watchdog/blob/main/docs/watchdog.md).
+Measured on a real UGen300: in two runs of one hour without a pause, the child process was killed 58 times and the chip dropped the USB connection once by itself. None of the 687,622 calls was lost (the CPU side was a stand-in). Before this package existed, the same design in RobinSave ran 12.7 hours without a restart, and lost no call when the stick was pulled five times. The tables with their raw files, what to expect on a Raspberry Pi AI HAT+ 2, and what the real device taught me are in [docs/watchdog.md](https://github.com/a96020183/ugen300-watchdog/blob/main/docs/watchdog.md).
 
 ## What has been tested where
 
 | | hailo-doctor | watchdog |
 |---|---|---|
-| Windows 10 + ASUS UGen300 (USB), HailoRT 5.3.2 | one notebook: working, model file missing, stick held by another program | one notebook: killed and late calls, one hour; pulling the stick only in RobinSave |
+| Windows 10 + ASUS UGen300 (USB), HailoRT 5.3.2 | one notebook: working, model file missing, stick held by another program | one notebook: killed and late calls, two runs of one hour; pulling the stick only in RobinSave |
 | Windows, Linux x86-64, Linux arm64 (CI) | rules, collecting, private details; no chip | stand-in chip |
 | Raspberry Pi 5 + AI HAT+ or AI HAT+ 2 | not yet, reports welcome | not yet, reports welcome |
 
