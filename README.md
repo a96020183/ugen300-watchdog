@@ -1,99 +1,167 @@
-# ugen300-watchdog
+# hailo-doctor and ugen300-watchdog
 
-Keep an app answering when an ASUS UGen300 (Hailo-10H) hangs, gets unplugged or runs hot.
+[![tests](https://github.com/a96020183/ugen300-watchdog/actions/workflows/tests.yml/badge.svg)](https://github.com/a96020183/ugen300-watchdog/actions/workflows/tests.yml)
+[![licence](https://img.shields.io/badge/licence-Apache--2.0-blue)](https://github.com/a96020183/ugen300-watchdog/blob/main/LICENSE)
 
-> Status: alpha (0.2.0). Plumbing is tested with a stand-in chip. The real-device numbers below were measured on a UGen300 (2026-11-29 to 12-01) with the same design inside [RobinSave](https://github.com/a96020183/RobinSave)'s station ([`backends/chip_process.py`](https://github.com/a96020183/RobinSave/blob/main/backends/chip_process.py) there), not with this package's own code.
+Two unofficial tools for Hailo AI chips: Raspberry Pi AI HAT+ and AI HAT+ 2, Hailo-8, Hailo-8L, Hailo-10H and ASUS UGen300.
 
-## The problem
+- **`hailo-doctor`** gathers what forum helpers ask for (device, driver, versions, firmware, logs) into one report that you can post, and flags versions that do not match. Its checks only read.
+- **`ugen300_watchdog`** is a Python library. It keeps your app answering from a CPU model that you provide while the chip hangs, is unplugged or runs hot. [Jump to it](#the-watchdog).
 
-On HailoRT 5.3.2 / Windows we have seen:
+## Chip not working? Start here
 
-- A generation that never returns. pyHailoRT holds the GIL while it generates, so the stuck call can freeze the rest of the process.
-- Re-opening the device inside the same process can hang `release()`.
+Nothing is installed:
+
+```
+git clone --depth 1 https://github.com/a96020183/ugen300-watchdog
+cd ugen300-watchdog
+python3 -m hailo_doctor
+```
+
+That checks whether the device, driver, library and firmware fit together. More ways to use it:
+
+```
+python3 -m hailo_doctor --run <your command>    # run your program, then write hailo-report.md for the forum
+python3 -m hailo_doctor --text error.txt        # explain an error that you saved to a file
+sudo dmesg | python3 -m hailo_doctor --text -   # or pipe it in
+```
+
+On Windows type `python` instead of `python3`. Python 3.9 or newer, no other packages.
+
+```
+$ python3 -m hailo_doctor --text error.txt
+Found: chip hailo8, driver 4.20.0, HailoRT 4.23.0
+
+What the output says: The PCIe driver (4.20.0) and the HailoRT library (4.23.0) are different versions
+  HailoRT refuses to talk to a driver of another version. On a Raspberry Pi the usual reason: the
+  kernel image ships its own older driver, and the new one was never built because dkms is missing.
+  Based on:
+     ...
+     [HailoRT] [error] CHECK failed - Driver version (4.20.0) is different from library version (4.23.0)
+     ...
+  What to do:
+     $ dkms status
+     $ sudo apt install dkms      <- changes the system
+     $ sudo apt install --reinstall hailo-all      <- changes the system
+     ...
+  Source: https://community.hailo.ai/t/18373 ...
+```
+
+The input is the first post of [that forum thread](https://community.hailo.ai/t/18373), and the output is shortened. This is a clear case. Most posts are not: see [how often it finds the cause](#how-often-does-it-find-the-cause).
+
+- "What the output says" repeats a message or a version number, nearly always with a link to the thread it comes from. Otherwise the tool says that it does not know, and lists what is worth checking and which commands would help.
+- Its checks change nothing. Commands that would change your system are printed and marked, never run. Nothing is sent anywhere.
+- It does not repair the chip, and it does not cover compiling models.
+- It often does not know the cause, and it can be wrong.
+
+**Status: alpha.** Both tools have run on one real device, my UGen300 on a Windows 10 notebook. Everything else was tested without a chip, or on text from forum threads. I do not own a Raspberry Pi. If you run it on real hardware, working or broken, please [send the report](https://github.com/a96020183/ugen300-watchdog/blob/main/CONTRIBUTING.md).
+
+## A report for your question on the forum
+
+```
+python3 -m hailo_doctor --run python app.py --hef m.hef   # your own command goes after --run
+python3 -m hailo_doctor --report report.md                # the report without running anything
+```
+
+`--run` shows your program as usual. When it ends, or when you press Ctrl+C, the report holds:
+
+- the command, how it ended, and its output (the first 60 and last 200 lines)
+- the new lines in HailoRT's own log file
+- which chip the `.hef` file was built for
+- the system, the driver and library versions, the firmware, the PCIe link and the kernel log
+
+Your own command does whatever it always does; only the checks are read-only. On Windows, a C or C++ program that crashes can lose its last lines. Names, addresses, serial numbers and passwords are removed as far as they are recognised, so read the report before you post it.
+
+Why a report: in 118 of 383 fault threads on Hailo's forum (2024 to 2026), a helper first had to ask for more, such as the full error, the model file or the versions, and in 38 of those the asker never posted again. Going by the lists, this report would have held everything that was asked for in 55 of the 118, and part of it in 33 more. Newer threads may differ: of 13 fault threads since November 2026, one was asked for more, and seven had no reply at all.
+
+## How often does it find the cause
+
+From an error text alone: not often. I kept 36 forum threads unread until the rules were finished, and tested once. 16 of them have a settled answer and are not about compiling a model. On those it named the right cause in 2, a wrong one in 3, and said that it does not know in 11. Two older sets gave a similar picture. So use the report, and open the linked thread before you change anything.
+
+On the computer itself it reads the versions instead of guessing them from a post. How much that helps has not been measured.
+
+The rules come from forum threads and issues with a known answer, and nearly every rule links them (132 rules, 240 forum threads). That it answers those threads proves little.
+
+How these numbers were made, with the thread ids and every single result, is in [docs/evidence.md](https://github.com/a96020183/ugen300-watchdog/blob/main/docs/evidence.md).
+
+## Install the command
+
+```
+pipx install git+https://github.com/a96020183/ugen300-watchdog
+hailo-doctor
+```
+
+`pip install` works too, but Raspberry Pi OS and other new Linux systems refuse it outside a virtual environment.
+
+`--json` is for scripts. For Claude Code, Codex and similar assistants there is a skill in [`skills/hailo-doctor`](https://github.com/a96020183/ugen300-watchdog/blob/main/skills/hailo-doctor/SKILL.md).
+
+## Other tools
+
+[hailo_installer](https://github.com/giladnah/hailo_installer) also checks a Linux setup and can repair it. The doctor in [hailo-rpi5-custom-yolo](https://github.com/baig1102/hailo-rpi5-custom-yolo) is made for the Pi 5 with a Hailo-8L. Hailo's own [check_installed_packages.sh](https://github.com/hailo-ai/hailo-apps/blob/main/scripts/check_installed_packages.sh) compares versions on Linux. This one adds checks for Windows and the UGen300, error text that somebody pasted, and a report with the private details it recognises removed.
+
+## The watchdog
+
+Seen in [RobinSave](https://github.com/a96020183/RobinSave), an offline app on an ASUS UGen300 with HailoRT 5.3.2 on Windows (the version on ASUS's support page):
+
+- A generation that gave no answer within our time limit. pyHailoRT holds the GIL while it generates, so the stuck call also freezes the other threads of the process.
+- `release()` hanging when the device is re-opened inside the same process.
 - Some USB-C ports only give 1.5 A. HailoRT then warns that the stick may run in reduced-performance mode.
 - On a passive-cooled stick, long runs get hot.
 
-If people are waiting on your app, for example someone is in the middle of a sentence, none of this may show.
+**Try a newer HailoRT first.** 5.5.0 came out on 2026-10-28. Two users report that their hangs went away after an upgrade: one on a Raspberry Pi AI HAT+ 2 (5.1.1 to 5.4.0, [thread](https://community.hailo.ai/t/19950)), one on a UGen300 on Linux (5.3.0 to 5.5.0, [notes](https://github.com/duan78/ugen300-lab/blob/main/docs/HAILORT-5.5.0-UPGRADE.md)). Neither is the same failure as above, and the measurements here have not been repeated on 5.5.0. Going by the source code, a generation still holds the GIL in 5.5.0, while `VDevice.release()` no longer does.
 
-## What it does
+What the watchdog does:
 
 | | |
 |---|---|
 | **Child process** | Everything that touches the stick lives in one child process. The main process sends one call at a time. |
-| **Kill and restart** | A call with no answer inside its budget kills the child. That call goes to your CPU spare. A new child starts in the background, and calls go back to the chip when it is up. |
+| **Kill and restart** | A call with no answer inside its budget kills the child. That call goes to your CPU model. A new child starts in the background, and calls go back to the chip when it is up. |
 | **Hedge** | If the chip has not answered within its usual slowest time, the CPU answers the same input now. The late chip answer is dropped. |
-| **Heartbeat + heat** | The chip temperature is read every 10 s (in RobinSave also during calls: the control channel answers in about 1 ms). A child that died while idle is replaced before the next call. Above `hot_c` (or when HailoRT reports throttling), the methods you mark `offload` go to the CPU until the chip cools. |
-| **Say when a restart is not enough** | After `wedged_after` failed restarts in a row, or when the child cannot be killed, `health()['wedged']` turns true and `on_wedged(health)` is called once. The CPU keeps serving. Use the hook to alert a person or schedule a reboot. |
-| **Give up politely** | More than `max_restarts` failures in `restart_window_s` means the chip is left alone. The CPU keeps serving, and `health()` says so, so a person can re-plug it. |
-
-Standard library only. The chip side uses whatever pyHailoRT API your models need.
-
-## Install
-
-```
-pip install git+https://github.com/a96020183/ugen300-watchdog
-```
-
-Python 3.9 or newer, no other packages. pyHailoRT (`hailo_platform`) comes from Hailo and is only needed by your own chip code. 
-### What has been tested where
-
-| | Stand-in chip | Real chip |
-|---|---|---|
-| Windows + ASUS UGen300 (USB) | yes | the same design inside RobinSave, not yet this package |
-| Linux x86-64 and arm64 | yes, in CI | not yet |
-| Raspberry Pi 5 + AI HAT+ 2 (Hailo-10H, PCIe) | not yet | not yet, reports welcome |
-
-To check your own device, clone the repo and run `python tools/real_device_check.py --hef your_model.hef`. It makes 200 calls, kills the child 5 times and writes a JSON report. Reports in an issue are welcome, failures too.
-
-### Raspberry Pi AI HAT+ 2: what to expect
-
-Killing the child frees your app. It does not repair the chip. Hailo-10H users on the Pi have reported states that outlive the process, such as [the connection closing after about 5,000 frames](https://community.hailo.ai/t/hailo-10h-communication-closed-after-5000-frames-of-continuous-inference-ai-hat-2-pi-5/19012) and [throughput dropping until a host reboot](https://community.hailo.ai/t/hailo-10h-throughput-degrades-irreversibly-within-minutes-of-continuous-use-125-41-fps-only-host-reboot-recovers/19218). For the first kind, this package is meant to keep your app answering from the CPU and tell you a reboot is needed. It does not detect a slow drop in throughput; `hedge_s` only covers single calls that run late.
-
-## Use
+| **Heartbeat and heat** | The chip temperature is read every 10 s when no call runs, and about every 30 s between two calls of an app that never pauses. A child that died while idle is replaced before the next call. Above `hot_c` (or when HailoRT reports throttling), the methods you mark `offload` go to the CPU until the chip cools. |
+| **Say when a restart is not enough** | After `wedged_after` failed restarts in a row, or when the child cannot be killed, `health()['wedged']` turns true and `on_wedged(health)` is called once, so that a person can re-plug it or cut the power. |
+| **Give up politely** | After more than `max_restarts` failures in `restart_window_s` the chip is left alone, and `health()['gave_up']` says so. The CPU keeps answering. `retry()` tries the chip again, for example after somebody re-plugged it. |
 
 ```python
 from ugen300_watchdog import ChipProcess, Supervisor, Watch
 
-make = lambda: ChipProcess('my_app.chip:build', {'hef': 'models/x.hef'}, budgets={'transcribe': 8})
-sup = Supervisor(make(), make_spare=MyCpuModels, remake=make, hedge_s={'transcribe': 3.0}, offload={'detect'})
-watch = Watch(sup)                      # every 10 s, only when idle
-text = sup.call('transcribe', audio)    # chip, or the CPU while the chip recovers
-print(sup.health(), watch.summary())
+def open_chip():
+    return ChipProcess('my_app.chip:build', {'hef': 'models/x.hef'}, budgets={'transcribe': 8})
+
+if __name__ == '__main__':                  # needed: the child process imports this file again
+    sup = Supervisor(open_chip(), make_spare=MyCpuModels, remake=open_chip,
+                     hedge_s={'transcribe': 3.0}, offload={'detect'})
+    watch = Watch(sup)                      # reads the temperature, notices a dead child
+    text = sup.call('transcribe', audio)    # chip, or the CPU while the chip recovers
+    print(sup.health(), watch.summary())
+    sup.release()
 ```
 
-`my_app.chip:build` runs **inside the child**. It returns an object whose methods you call by name, plus an optional `release()`. A fuller example is in `examples/speech_and_llm.py`.
+`my_app.chip:build` runs **inside the child**. It returns an object whose methods you call by name, plus an optional `release()`. With `Supervisor(None, ...)` instead of `open_chip()` the app starts without the chip and opens it in the background, so it also starts when the stick is not plugged in. Until your CPU model has loaded, `call()` raises `SupervisorSwitching`: catch it and try again. A fuller example is in [`examples/speech_and_llm.py`](https://github.com/a96020183/ugen300-watchdog/blob/main/examples/speech_and_llm.py).
 
-## Measured on a real UGen300
+Install it into the environment of your app with `pip install git+https://github.com/a96020183/ugen300-watchdog`. On a Raspberry Pi, make that environment with `python3 -m venv --system-site-packages`, or it will not see the Hailo packages from apt.
 
-Setup: ASUS UX310UQ notebook, Windows 10, HailoRT 5.3.2, USB-C at 1.5 A. Whisper-Small + Qwen2.5-1.5B + YOLOX-Tiny on one VDevice.
+Measured on a real UGen300: in one hour without a pause the child process was killed 29 times, and none of the 343,856 calls was lost (the CPU side was a stand-in). Before this package existed, the same design in RobinSave ran 12.7 hours without a restart, and lost no call when the stick was pulled five times. The tables with their raw files, what to expect on a Raspberry Pi AI HAT+ 2, and what the real device taught me are in [docs/watchdog.md](https://github.com/a96020183/ugen300-watchdog/blob/main/docs/watchdog.md).
 
-| | Result |
-|---|---|
-| Kill the child in the middle of an LLM generation, then reopen | 10/10 usable without re-plugging; next open +2.5 s |
-| `os._exit` without release, then reopen | 10/10 usable; next open +2.5 s |
-| Normal release, then reopen | 10/10 usable; release ~2.9 s |
-| 3 models, 100 rounds, one call at a time | 0 errors, 0 disconnects (Kernel-PnP 1010: 0) |
-| Child killed mid-generation (Whisper-Small + Qwen + YOLOX in the child), 5 times | 0 calls lost: the CPU spare answered in 1.7–2.5 s; back on the chip in 72 s (reloading three models) |
-| Child killed mid-call (speech + camera only, no LLM), 3 times | 0 calls lost (CPU answered in 1.5–1.9 s); back on the chip in 6.9–7.2 s |
-| Stick physically pulled and plugged back, 5 times | 0 calls lost; back on the chip 9–50 s after Windows saw the stick again (the long ones were back-off; the station now looks for the stick every 2 s) |
-| Overnight, 12.7 h, 2,961 rounds (speech + camera on the chip) | 0 disconnects, 0 errors, 0 restarts; chip max 41.4 °C, mean 37.4 °C (4,416 readings) |
-| Throttling state | not readable on firmware 5.3.2 (`HAILO_UNSUPPORTED_FW_VERSION`), so heat is judged by temperature only |
+## What has been tested where
 
-## Tests
+| | hailo-doctor | watchdog |
+|---|---|---|
+| Windows 10 + ASUS UGen300 (USB), HailoRT 5.3.2 | one notebook: working, model file missing, stick held by another program | one notebook: killed and late calls, one hour; pulling the stick only in RobinSave |
+| Windows, Linux x86-64, Linux arm64 (CI) | rules, collecting, private details; no chip | stand-in chip |
+| Raspberry Pi 5 + AI HAT+ or AI HAT+ 2 | not yet, reports welcome | not yet, reports welcome |
 
-```
-python -m unittest discover -s tests
-```
+To check the watchdog on your own device, clone the repo and run `python tools/real_device_check.py --hef your_model.hef`. It makes 200 calls, kills the child 5 times, lets 2 calls run past their time limit, and writes a JSON report.
 
-These use a stand-in chip, so no UGen300 is needed. They cover a hang, a crash, errors keeping their type, a failed start, CPU then back to the chip, hedging, giving up, a chip that needs a person, the heartbeat finding a dead child, and the heat offload.
+## Contributing
 
-## License
+`python -m unittest discover -s tests` runs all tests. They use a stand-in chip, so no Hailo device is needed.
 
-Apache-2.0, see [LICENSE](LICENSE).
+Reports from hardware that I do not have are the most useful contribution, see [CONTRIBUTING.md](https://github.com/a96020183/ugen300-watchdog/blob/main/CONTRIBUTING.md). Changes per version are in [CHANGELOG.md](https://github.com/a96020183/ugen300-watchdog/blob/main/CHANGELOG.md).
 
-## Lessons from the real device
+## Where this comes from
 
-- Do not fake an unplug with `pnputil /disable-device` while HailoRT holds the stick: Windows queues the disable for the next boot and the stick keeps working, then comes back disabled after the next replug or reboot.
-- Keep the physical device object alive when you read the temperature: `vdevice.get_physical_devices()[0].control` on one line releases the device and every later read fails.
-- Kernel-PnP event 1010 did not appear on a real unplug, so the app's own errors (`HAILO_LIBUSB_FAILURE`, `HAILO_OUT_OF_PHYSICAL_DEVICES`) are the signal to watch.
-- Swapping one LLM HEF for another inside the same process broke the device (`HAILO_TIMEOUT`, then `HAILO_INVALID_OPERATION`). Start a new child to change models.
+In 2026 we built RobinSave for an ASUS competition, and the stick sometimes hung in the middle of a sentence. I made the watchdog first, then the checks I wished I had had. I maintain this alone in my spare time.
+
+Both tools were written with an AI coding assistant (Claude Code), including the rules, which it drafted from the linked threads. I have not been able to try most of the rules on real hardware.
+
+Apache-2.0, see [LICENSE](https://github.com/a96020183/ugen300-watchdog/blob/main/LICENSE). Not affiliated with Hailo, Microchip, ASUS or Raspberry Pi. Product names belong to their owners and are used only to say what the tools work with.

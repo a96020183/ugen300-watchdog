@@ -2,11 +2,14 @@
 
     from ugen300_watchdog import ChipProcess, Supervisor, Watch
 
-    make = lambda: ChipProcess('my_app.chip:build', {'hef_dir': 'models'})   # build() runs in a child process
-    sup = Supervisor(make(), make_spare=lambda: MyCpuModels(), remake=make,
-                     hedge_s={'transcribe': 3.0})                            # CPU answers if the chip is slow
-    watch = Watch(sup)                                                       # temperature + heartbeat every 10 s
-    text = sup.call('transcribe', audio)                                     # chip, or CPU while it recovers
+    def open_chip():
+        return ChipProcess('my_app.chip:build', {'hef_dir': 'models'})      # build() runs in a child process
+
+    if __name__ == '__main__':                                              # the child process imports this file again
+        sup = Supervisor(open_chip(), make_spare=MyCpuModels, remake=open_chip,
+                         hedge_s={'transcribe': 3.0})                       # CPU answers if the chip is slow
+        watch = Watch(sup)                                                  # temperature + heartbeat every 10 s
+        text = sup.call('transcribe', audio)                                # chip, or CPU while it recovers
 
 What it does
 * Every model that uses the stick lives in one child process. The main process sends one call at a time
@@ -22,9 +25,9 @@ What it does
 Measured on a real UGen300 with the same design inside RobinSave (HailoRT 5.3.2, Windows 10): killing the child in the middle of an LLM generation left
 the stick usable 10/10 times without re-plugging; the next open took about 2.5 s longer. See README for numbers.
 """
-from .core import (ChipBusy, ChipCallError, ChipGone, ChipHung, ChipProcess, Supervisor, SupervisorSwitching,
+from .core import (CannotSend, ChipBusy, ChipCallError, ChipGone, ChipHung, ChipProcess, Supervisor, SupervisorSwitching,
                    Watch, is_timeout, read_thermal)
 
 __all__ = ['ChipProcess', 'Supervisor', 'Watch', 'read_thermal', 'is_timeout',
-           'ChipHung', 'ChipGone', 'ChipBusy', 'ChipCallError', 'SupervisorSwitching']
-__version__ = '0.2.0'
+           'ChipHung', 'ChipGone', 'ChipBusy', 'ChipCallError', 'CannotSend', 'SupervisorSwitching']
+__version__ = '0.3.0'

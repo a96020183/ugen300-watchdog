@@ -1,0 +1,531 @@
+thread,scope,asked_for_more,request_in_post,asker_never_posted_again,requested
+55,howto,0,,0,
+59,other,0,,0,
+69,fault,0,,0,
+85,howto,0,,0,
+94,fault,0,,0,
+99,fault,0,,0,
+107,fault,0,,0,
+111,howto,0,,0,
+117,fault,0,,0,
+121,fault,0,,0,
+123,fault,0,,0,
+124,howto,0,,0,
+136,fault,0,,0,
+168,fault,1,2,1,full_error_output
+184,fault,0,,0,
+190,howto,0,,0,
+225,fault,0,,0,
+229,fault,0,,0,
+247,fault,0,,0,
+266,howto,0,,0,
+267,fault,1,2,1,lspci pcie_link_or_config_txt
+314,howto,0,,0,
+564,fault,1,2,0,lspci other
+737,fault,0,,0,
+1159,fault,0,,0,
+1166,fault,0,,0,
+1180,fault,0,,0,
+1224,fault,1,2,0,full_error_output
+1229,fault,1,2,0,exact_command other
+1231,fault,1,6,0,os_and_kernel other
+1258,fault,1,2,0,board_model os_and_kernel
+1269,fault,1,4,0,installed_packages
+1288,howto,0,,0,
+1295,fault,0,,0,
+1299,fault,1,3,0,dmesg_kernel_log hailortcli_scan other
+1303,model,0,,0,
+1338,fault,1,2,0,exact_command hailort_version
+1449,other,0,,0,
+1460,fault,0,,0,
+1469,fault,1,3,0,other
+1509,fault,0,,0,
+1557,howto,0,,0,
+1630,howto,0,,0,
+1640,fault,0,,0,
+1658,fault,0,,0,
+1674,other,0,,0,
+1697,fault,1,5,0,hailort_log_file
+1706,fault,0,,0,
+1738,fault,0,,0,
+1768,other,0,,0,
+1773,fault,1,2,0,board_model other
+1782,fault,0,,0,
+1800,howto,0,,0,
+1815,fault,0,,0,
+1835,other,0,,0,
+1839,fault,0,,0,
+1858,fault,1,2,0,exact_command os_and_kernel other
+1927,fault,0,,0,
+1941,fault,0,,0,
+1985,fault,1,2,0,exact_command firmware_files os_and_kernel
+1995,fault,0,,0,
+2009,fault,0,,0,
+2051,fault,0,,0,
+2068,howto,0,,0,
+2081,fault,0,,0,
+2083,fault,1,2,0,other
+2141,fault,0,,0,
+2161,howto,0,,0,
+2191,fault,0,,0,
+2233,howto,0,,0,
+2236,fault,0,,0,
+2276,fault,1,6,0,other
+2289,howto,0,,0,
+2308,howto,0,,0,
+2333,fault,0,,0,
+2358,fault,0,,0,
+2508,fault,1,4,0,source_code
+2523,fault,0,,0,
+2524,fault,0,,0,
+2532,fault,0,,0,
+2537,fault,0,,0,
+2569,fault,0,,0,
+2585,howto,0,,0,
+2606,fault,1,2,1,other source_code
+2637,fault,1,3,0,full_error_output
+2654,fault,1,3,0,exact_command other
+2671,fault,1,2,0,board_model hef_or_model_info source_code
+2679,howto,0,,0,
+2689,fault,0,,0,
+2697,fault,1,2,0,other
+2711,fault,0,,0,
+2724,fault,1,6,0,board_model other
+2741,fault,0,,0,
+2751,other,0,,0,
+2769,fault,0,,0,
+2811,fault,1,2,1,exact_command
+2821,model,0,,0,
+2872,howto,0,,0,
+2873,model,0,,0,
+2884,fault,1,2,0,full_error_output
+2887,fault,1,5,0,hailort_version
+2929,fault,1,3,0,dmesg_kernel_log hef_or_model_info
+3033,fault,1,2,0,other
+3053,fault,1,2,1,source_code
+3090,fault,0,,0,
+3104,howto,0,,0,
+3110,fault,0,,0,
+3149,howto,0,,0,
+3178,other,0,,0,
+3181,model,0,,0,
+3338,fault,0,,0,
+3343,model,0,,0,
+3393,fault,0,,0,
+3454,fault,1,2,0,os_and_kernel
+3489,model,0,,0,
+3510,fault,1,2,0,installed_packages
+3556,model,0,,0,
+3645,fault,1,5,0,full_error_output hef_or_model_info
+3657,fault,0,,0,
+3682,fault,1,2,0,board_model
+3684,fault,0,,0,
+3690,fault,0,,0,
+3735,fault,1,2,1,dmesg_kernel_log firmware_identify lspci
+4537,fault,0,,0,
+4551,fault,0,,0,
+4557,fault,0,,0,
+4560,fault,0,,0,
+4658,fault,0,,0,
+4761,fault,0,,0,
+4762,fault,1,2,0,driver_version
+4778,fault,0,,0,
+4804,fault,0,,0,
+4828,fault,0,,0,
+4881,model,0,,0,
+4889,fault,0,,0,
+4917,fault,0,,0,
+4923,fault,0,,0,
+4990,fault,0,,0,
+5010,fault,0,,0,
+5033,model,0,,0,
+5057,fault,0,,0,
+5113,fault,0,,0,
+5191,fault,0,,0,
+5221,fault,0,,0,
+5232,fault,0,,0,
+5235,fault,0,,0,
+5238,fault,1,2,0,os_and_kernel other
+5296,fault,0,,0,
+5320,fault,0,,0,
+5358,fault,0,,0,
+5402,fault,1,2,1,hef_or_model_info other
+5484,fault,0,,0,
+5560,fault,1,2,0,other
+5616,fault,0,,0,
+5731,fault,0,,0,
+5737,fault,0,,0,
+5761,other,0,,0,
+5791,fault,1,2,0,board_model chip_model firmware_identify hailort_version hailortcli_scan
+5805,fault,1,2,0,temperature_or_load
+5837,fault,0,,0,
+5838,howto,0,,0,
+5847,fault,1,5,1,other
+5913,other,0,,0,
+5976,fault,1,2,0,driver_version hailort_version
+5977,fault,0,,0,
+6078,fault,0,,0,
+6104,fault,1,2,0,other
+6106,fault,1,3,1,full_error_output
+6257,fault,0,,0,
+6358,fault,0,,0,
+6376,fault,1,2,0,docker_setup exact_command full_error_output other
+6379,fault,1,2,1,hef_or_model_info other
+6452,fault,0,,0,
+6495,fault,1,2,0,board_model
+6511,model,0,,0,
+6522,fault,0,,0,
+6549,fault,0,,0,
+6641,fault,0,,0,
+6742,fault,1,2,0,full_error_output
+6778,model,0,,0,
+6788,fault,0,,0,
+6805,howto,0,,0,
+6848,fault,0,,0,
+6900,howto,0,,0,
+6937,fault,0,,0,
+6945,howto,0,,0,
+7027,fault,0,,0,
+7036,fault,0,,0,
+7044,fault,0,,0,
+7093,fault,0,,0,
+7116,model,0,,0,
+7250,fault,1,2,1,other temperature_or_load
+7280,fault,0,,0,
+7297,model,0,,0,
+7312,fault,0,,0,
+7397,fault,0,,0,
+7411,fault,0,,0,
+7454,fault,1,2,0,hailort_version
+7545,fault,0,,0,
+7560,fault,0,,0,
+7575,howto,0,,0,
+7640,howto,0,,0,
+7641,fault,1,2,0,full_error_output
+7674,fault,0,,0,
+7707,howto,0,,0,
+7801,model,0,,0,
+7950,howto,0,,0,
+7954,fault,0,,0,
+7990,fault,0,,0,
+8034,fault,1,2,1,firmware_identify full_error_output hailortcli_scan
+8181,fault,0,,0,
+8183,fault,0,,0,
+8207,model,0,,0,
+8229,fault,1,2,0,driver_version os_and_kernel
+8361,fault,0,,0,
+8473,fault,0,,0,
+8487,fault,0,,0,
+8512,fault,1,2,0,other
+8656,fault,1,2,0,hailort_version other
+8659,fault,0,,0,
+8726,howto,0,,0,
+8866,other,0,,0,
+9011,fault,0,,0,
+9012,fault,1,2,1,full_error_output hef_or_model_info other
+9016,fault,0,,0,
+9025,fault,0,,0,
+9109,fault,0,,0,
+9150,fault,0,,0,
+9243,fault,0,,0,
+9268,fault,1,11,0,hef_or_model_info
+9270,fault,0,,0,
+9288,fault,0,,0,
+9350,fault,0,,0,
+9360,other,0,,0,
+9366,fault,1,4,0,hef_or_model_info other
+9374,fault,1,2,0,firmware_identify hailort_log_file hailortcli_scan
+9428,fault,1,2,1,other
+9431,model,0,,0,
+9449,fault,0,,0,
+9483,other,0,,0,
+9498,fault,0,,0,
+9509,model,0,,0,
+9511,fault,0,,0,
+9616,fault,0,,0,
+9617,fault,0,,0,
+9618,fault,0,,0,
+9681,howto,0,,0,
+9730,fault,0,,0,
+10012,fault,0,,0,
+10136,fault,0,,0,
+10137,fault,0,,0,
+10139,fault,0,,0,
+10141,fault,0,,0,
+10142,fault,0,,0,
+10248,fault,1,2,0,firmware_identify hailortcli_scan lspci
+10250,fault,0,,0,
+10277,other,0,,0,
+10347,model,0,,0,
+10353,fault,1,3,0,hef_or_model_info other source_code
+10503,howto,0,,0,
+10644,fault,0,,0,
+10645,fault,0,,0,
+10768,fault,0,,0,
+10781,fault,0,,0,
+10782,fault,0,,0,
+10895,model,0,,0,
+10941,howto,0,,0,
+11054,howto,0,,0,
+11119,fault,0,,0,
+11479,fault,0,,0,
+11481,fault,1,7,1,dkms_or_module_state dmesg_kernel_log installed_packages
+11633,fault,1,8,0,exact_command source_code
+11647,fault,0,,0,
+11704,fault,0,,0,
+11705,fault,0,,0,
+11706,fault,0,,0,
+11708,fault,0,,0,
+11814,fault,0,,0,
+11815,fault,0,,0,
+11887,fault,1,3,0,hef_or_model_info
+11888,howto,0,,0,
+12002,fault,0,,0,
+12094,other,0,,0,
+12168,model,0,,0,
+12216,fault,0,,0,
+12401,other,0,,0,
+12454,fault,0,,0,
+12458,fault,0,,0,
+12477,howto,0,,0,
+12491,howto,0,,0,
+12601,howto,0,,0,
+12627,howto,0,,0,
+12629,fault,1,2,0,hef_or_model_info
+12650,fault,1,5,0,hef_or_model_info source_code
+12745,model,0,,0,
+12875,fault,0,,0,
+12898,fault,0,,0,
+12912,fault,0,,0,
+12954,model,0,,0,
+12957,model,0,,0,
+12960,fault,0,,0,
+12961,fault,1,2,0,firmware_identify hailortcli_scan other
+12979,fault,0,,0,
+12984,model,0,,0,
+12998,fault,1,3,1,source_code
+13019,fault,1,2,1,exact_command os_and_kernel other
+13020,fault,0,,0,
+13042,fault,0,,0,
+13046,fault,0,,0,
+13051,fault,0,,0,
+13054,howto,0,,0,
+13078,model,0,,0,
+13090,fault,0,,0,
+13103,fault,0,,0,
+13113,fault,0,,0,
+13118,fault,0,,0,
+13145,fault,1,2,0,full_error_output
+13180,model,0,,0,
+13191,fault,0,,0,
+13212,fault,1,4,1,other
+13249,fault,1,2,1,exact_command
+13261,fault,0,,0,
+13329,fault,1,2,1,lspci
+13334,fault,1,2,0,other
+13394,fault,0,,0,
+13395,fault,0,,0,
+13403,howto,0,,0,
+13404,model,0,,0,
+13414,fault,1,2,1,firmware_identify hailort_version other
+13465,model,0,,0,
+13476,fault,0,,0,
+13491,model,0,,0,
+13516,fault,0,,0,
+13572,fault,1,2,1,hef_or_model_info
+13588,fault,0,,0,
+13598,fault,0,,0,
+13604,fault,0,,0,
+13622,model,0,,0,
+13629,fault,0,,0,
+13704,fault,0,,0,
+13705,howto,0,,0,
+13709,fault,0,,0,
+13710,fault,0,,0,
+13757,fault,0,,0,
+13763,fault,0,,0,
+13816,howto,0,,0,
+13832,model,0,,0,
+13898,model,0,,0,
+13901,fault,0,,0,
+13910,model,0,,0,
+14021,fault,1,2,0,other
+14024,model,0,,0,
+14028,fault,0,,0,
+14066,fault,1,2,0,firmware_identify hailort_version other
+14166,fault,0,,0,
+14273,fault,0,,0,
+14276,fault,0,,0,
+14279,howto,0,,0,
+14313,fault,1,4,0,other
+14321,fault,0,,0,
+14357,fault,0,,0,
+14402,model,0,,0,
+14408,fault,0,,0,
+14420,fault,0,,0,
+14421,fault,0,,0,
+14446,fault,1,2,1,dmesg_kernel_log
+14457,howto,0,,0,
+14458,fault,0,,0,
+14474,fault,1,12,1,full_error_output other
+14475,fault,0,,0,
+14511,fault,0,,0,
+14621,fault,0,,0,
+14641,fault,0,,0,
+14668,other,0,,0,
+14714,model,0,,0,
+14717,model,0,,0,
+14747,fault,1,2,1,full_error_output hailort_version hef_or_model_info other
+14773,howto,0,,0,
+14774,fault,0,,0,
+14794,fault,0,,0,
+14844,fault,1,2,0,dmesg_kernel_log lspci
+14900,howto,0,,0,
+14920,fault,1,2,0,os_and_kernel other pcie_link_or_config_txt
+14946,fault,0,,0,
+14987,fault,0,,0,
+14996,fault,0,,0,
+15006,model,0,,0,
+15007,howto,0,,0,
+15028,fault,0,,0,
+15029,fault,0,,0,
+15048,fault,1,6,0,other
+15053,fault,0,,0,
+15138,fault,1,2,1,hailort_version hef_or_model_info
+15152,howto,0,,0,
+15205,fault,0,,0,
+15249,fault,0,,0,
+15259,fault,1,2,0,hailort_log_file hef_or_model_info
+15260,howto,0,,0,
+15322,fault,0,,0,
+15359,fault,1,2,0,full_error_output
+15360,fault,0,,0,
+15395,fault,1,7,0,other
+15453,model,0,,0,
+15505,fault,1,2,0,firmware_identify lspci other
+15601,fault,1,3,0,board_model chip_model hailortcli_scan other
+15687,fault,0,,0,
+15752,fault,0,,0,
+15772,fault,0,,0,
+15783,fault,1,2,0,installed_packages os_and_kernel
+15792,howto,0,,0,
+15824,howto,0,,0,
+15825,howto,0,,0,
+15993,fault,1,2,1,os_and_kernel other
+16005,model,0,,0,
+16028,other,0,,0,
+16060,other,0,,0,
+16099,fault,0,,0,
+16110,fault,1,6,0,firmware_identify hailortcli_scan installed_packages python_package_version
+16117,other,0,,0,
+16222,fault,0,,0,
+16254,fault,1,2,1,firmware_identify os_and_kernel
+16296,fault,0,,0,
+16337,fault,0,,0,
+16341,model,0,,0,
+16395,model,0,,0,
+16397,fault,0,,0,
+16402,other,0,,0,
+16403,fault,0,,0,
+16435,fault,0,,0,
+16447,fault,1,3,1,exact_command full_error_output
+16488,fault,1,2,0,full_error_output hailort_log_file
+16575,fault,0,,0,
+16585,fault,1,2,0,dmesg_kernel_log firmware_identify hailort_log_file
+16612,fault,0,,0,
+16654,fault,0,,0,
+16714,howto,0,,0,
+16752,fault,1,2,0,dkms_or_module_state dmesg_kernel_log firmware_identify full_error_output lspci os_and_kernel other power_supply_or_cable
+16763,fault,0,,0,
+16791,fault,1,2,1,other
+16824,howto,0,,0,
+16825,howto,0,,0,
+16826,model,0,,0,
+16840,howto,0,,0,
+16853,fault,0,,0,
+16878,fault,0,,0,
+16925,howto,0,,0,
+16957,fault,0,,0,
+17011,fault,0,,0,
+17015,fault,0,,0,
+17055,fault,0,,0,
+17060,fault,0,,0,
+17078,model,0,,0,
+17085,fault,0,,0,
+17205,fault,1,2,1,full_error_output
+17247,fault,0,,0,
+17249,fault,0,,0,
+17281,fault,0,,0,
+17371,fault,0,,0,
+17374,fault,0,,0,
+17377,fault,1,2,0,board_model pcie_link_or_config_txt
+17406,model,0,,0,
+17414,fault,1,2,1,board_model
+17417,howto,0,,0,
+17418,howto,0,,0,
+17469,fault,0,,0,
+17518,fault,0,,0,
+17525,fault,1,2,1,source_code
+17557,other,0,,0,
+17574,fault,1,2,0,full_error_output hailort_log_file
+17576,model,0,,0,
+17598,other,0,,0,
+17615,fault,0,,0,
+17629,fault,0,,0,
+17635,fault,0,,0,
+17640,howto,0,,0,
+17666,fault,0,,0,
+17668,fault,0,,0,
+17669,fault,0,,0,
+17684,fault,1,5,0,firmware_identify hailort_log_file hef_or_model_info other pcie_link_or_config_txt
+17692,other,0,,0,
+17693,howto,0,,0,
+17701,fault,0,,0,
+17711,fault,0,,0,
+17722,howto,0,,0,
+17726,fault,1,7,0,full_error_output other
+17727,fault,0,,0,
+17730,model,0,,0,
+17731,fault,0,,0,
+17759,fault,0,,0,
+17764,howto,0,,0,
+17794,fault,0,,0,
+17808,howto,0,,0,
+17809,fault,0,,0,
+17831,fault,0,,0,
+17849,fault,0,,0,
+17864,fault,1,2,1,other
+17869,fault,0,,0,
+17877,fault,1,3,1,source_code
+18002,fault,0,,0,
+18078,model,0,,0,
+18079,howto,0,,0,
+18214,howto,0,,0,
+18257,fault,0,,0,
+18288,fault,1,2,1,full_error_output installed_packages python_package_version
+18323,model,0,,0,
+18370,fault,1,2,0,hailort_log_file hef_or_model_info other
+18394,fault,0,,0,
+18426,model,0,,0,
+18500,howto,0,,0,
+18565,fault,1,2,0,other source_code
+18570,fault,1,2,1,other
+18583,fault,0,,0,
+18596,fault,1,2,0,docker_setup
+18614,other,0,,0,
+18637,fault,0,,0,
+18661,fault,1,2,1,board_model chip_model
+18679,fault,0,,0,
+18871,fault,1,4,0,source_code
+18971,model,0,,0,
+19001,fault,0,,0,
+19086,fault,0,,0,
+19147,model,0,,0,
+19180,howto,0,,0,
+19200,fault,0,,0,
+19354,fault,0,,0,
+19517,model,0,,0,
+19579,fault,0,,0,
+19774,fault,0,,0,
+19960,fault,0,,0,
+20058,other,0,,0,

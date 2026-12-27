@@ -1,0 +1,27 @@
+name: hailo-doctor was wrong or did not know
+description: The cause was wrong, a healthy device was reported as broken, or it found nothing
+labels: [doctor]
+body:
+  - type: markdown
+    attributes:
+      value: Please read the report before you paste it. The tool removes the names, addresses and serial numbers that it recognises, and it can miss some.
+  - type: textarea
+    id: report
+    attributes:
+      label: Report
+      description: The content of hailo-report.md, or the output of `hailo-doctor --report`
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: truth
+    attributes:
+      label: What was it really?
+      description: What fixed it, or "works fine" for a false alarm. "Still broken" is fine too.
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Board and chip
+      placeholder: Raspberry Pi 5 + AI HAT+ 2

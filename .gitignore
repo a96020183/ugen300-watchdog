@@ -6,3 +6,6 @@ build/
 dist/
 *.egg-info/
 .venv/
+hailo-report*.md
+hailort.log
+real_device_check.json

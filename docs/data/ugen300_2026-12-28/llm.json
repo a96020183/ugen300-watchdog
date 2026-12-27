@@ -1,0 +1,148 @@
+{
+  "package": "0.3.0",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.11",
+  "hef": "Qwen2-1.5B-Instruct.hef",
+  "normal": [
+    {
+      "by": "chip",
+      "chars": 299,
+      "s": 9.45
+    },
+    {
+      "by": "chip",
+      "chars": 323,
+      "s": 9.44
+    },
+    {
+      "by": "chip",
+      "chars": 299,
+      "s": 9.44
+    }
+  ],
+  "kills": [
+    {
+      "answered_by": "cpu",
+      "answer_s": 1.52,
+      "lost": false,
+      "back_s": 9.9,
+      "ok": true
+    },
+    {
+      "answered_by": "cpu",
+      "answer_s": 1.52,
+      "lost": false,
+      "back_s": 10.0,
+      "ok": true
+    },
+    {
+      "answered_by": "cpu",
+      "answer_s": 1.5,
+      "lost": false,
+      "back_s": 10.0,
+      "ok": true
+    },
+    {
+      "answered_by": "cpu",
+      "answer_s": 1.5,
+      "lost": false,
+      "back_s": 9.9,
+      "ok": true
+    },
+    {
+      "answered_by": "cpu",
+      "answer_s": 1.52,
+      "lost": false,
+      "back_s": 10.0,
+      "ok": true
+    },
+    {
+      "answered_by": "cpu",
+      "answer_s": 1.52,
+      "lost": false,
+      "back_s": 9.9,
+      "ok": true
+    },
+    {
+      "answered_by": "cpu",
+      "answer_s": 1.52,
+      "lost": false,
+      "back_s": 10.1,
+      "ok": true
+    },
+    {
+      "answered_by": "cpu",
+      "answer_s": 1.52,
+      "lost": false,
+      "back_s": 10.8,
+      "ok": true
+    },
+    {
+      "answered_by": "cpu",
+      "answer_s": 1.52,
+      "lost": false,
+      "back_s": 10.4,
+      "ok": true
+    },
+    {
+      "answered_by": "cpu",
+      "answer_s": 1.53,
+      "lost": false,
+      "back_s": 10.3,
+      "ok": true
+    }
+  ],
+  "late": [
+    {
+      "answered_by": "cpu",
+      "answer_s": 3.02,
+      "lost": false,
+      "back_s": 10.0,
+      "ok": true
+    },
+    {
+      "answered_by": "cpu",
+      "answer_s": 3.02,
+      "lost": false,
+      "back_s": 10.0,
+      "ok": true
+    },
+    {
+      "answered_by": "cpu",
+      "answer_s": 3.02,
+      "lost": false,
+      "back_s": 9.8,
+      "ok": true
+    }
+  ],
+  "hailort": "5.3.2",
+  "first_open_s": 12.3,
+  "thermal": {
+    "at": "2026-12-28 02:23:05",
+    "temperature_error": "HailoRTInvalidOperationException(\"The device in use has been released. This can happen if 'device.release()' has been called, or one-liner usage of control 'Device().control.XX()'\")",
+    "throttling_error": "HailoRTInvalidOperationException(\"The device in use has been released. This can happen if 'device.release()' has been called, or one-liner usage of control 'Device().control.XX()'\")"
+  },
+  "passed": true,
+  "health": {
+    "serving": "chip",
+    "gave_up": false,
+    "hot": false,
+    "wedged": false,
+    "failed_restarts": 0,
+    "restart_error": null,
+    "recoveries": 13,
+    "last_failure": [
+      "02:26:02",
+      "ChipHung('too_long gave no answer in 3.0 s')"
+    ],
+    "last_recovery_s": 9.8,
+    "hedged": {},
+    "consecutive_errors": {
+      "say": 0,
+      "busy say": 0
+    },
+    "spare_ready": true,
+    "spare_error": null,
+    "restarting": false
+  }
+}

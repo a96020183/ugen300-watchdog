@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions about HailoRT itself or about compiling models
+    url: https://community.hailo.ai/
+    about: This is an unofficial project. Hailo answers on its own forum.

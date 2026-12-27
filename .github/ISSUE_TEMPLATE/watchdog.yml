@@ -1,0 +1,22 @@
+name: Watchdog problem or real-device result
+description: A call was lost, the chip did not come back, or you ran real_device_check.py
+labels: [watchdog]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: json
+    attributes:
+      label: real_device_check.json or the output
+      render: text
+  - type: input
+    id: versions
+    attributes:
+      label: Hardware, system, HailoRT version, package version
+      placeholder: AI HAT+ 2, Raspberry Pi OS trixie, HailoRT 5.x, ugen300-watchdog 0.3.0
+    validations:
+      required: true
