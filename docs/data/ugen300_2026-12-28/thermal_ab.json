@@ -1,0 +1,103 @@
+{
+ "package": "0.3.0",
+ "platform": "Windows-10-10.0.19045-SP0",
+ "hef": "yolox_tiny.hef",
+ "every_s": 0.5,
+ "segments": [
+  {
+   "way": "reopen",
+   "at_min": 0.0,
+   "calls": 23581,
+   "readings": 487,
+   "read_errors": [],
+   "drops": [],
+   "max_c": 35.1,
+   "read_s": {
+    "n": 487,
+    "median": 0.11,
+    "max": 0.172
+   },
+   "slowest_call_s": 0.06
+  },
+  {
+   "way": "keep",
+   "at_min": 5.1,
+   "calls": 28830,
+   "readings": 600,
+   "read_errors": [],
+   "drops": [],
+   "max_c": 37.0,
+   "read_s": {
+    "n": 600,
+    "median": 0.0,
+    "max": 0.016
+   },
+   "slowest_call_s": 0.12
+  },
+  {
+   "way": "keep",
+   "at_min": 10.1,
+   "calls": 28890,
+   "readings": 600,
+   "read_errors": [],
+   "drops": [],
+   "max_c": 38.0,
+   "read_s": {
+    "n": 600,
+    "median": 0.0,
+    "max": 0.015
+   },
+   "slowest_call_s": 0.06
+  },
+  {
+   "way": "reopen",
+   "at_min": 15.2,
+   "calls": 23492,
+   "readings": 488,
+   "read_errors": [],
+   "drops": [],
+   "max_c": 37.6,
+   "read_s": {
+    "n": 488,
+    "median": 0.11,
+    "max": 0.219
+   },
+   "slowest_call_s": 0.06
+  },
+  {
+   "way": "reopen",
+   "at_min": 20.2,
+   "calls": 23586,
+   "readings": 489,
+   "read_errors": [],
+   "drops": [],
+   "max_c": 37.7,
+   "read_s": {
+    "n": 489,
+    "median": 0.11,
+    "max": 0.172
+   },
+   "slowest_call_s": 0.08
+  },
+  {
+   "way": "keep",
+   "at_min": 25.3,
+   "calls": 28802,
+   "readings": 600,
+   "read_errors": [],
+   "drops": [],
+   "max_c": 38.9,
+   "read_s": {
+    "n": 600,
+    "median": 0.0,
+    "max": 0.016
+   },
+   "slowest_call_s": 0.09
+  }
+ ],
+ "hailort": "5.3.2",
+ "drops_reopen": 0,
+ "drops_keep": 0,
+ "verdict": "no drop in either",
+ "minutes": 30.3
+}

@@ -2,6 +2,13 @@
 
 Versions follow [semantic versioning](https://semver.org/). Before 1.0, a minor version may change the interface.
 
+## Unreleased
+
+### Added
+
+- `docs/watchdog.md`: a warning about the order of release. A physical device object that is still held when the VDevice is released can leave the stick refusing every connection. The package itself does not do this.
+- `tools/thermal_ab.py` and its result: 3,264 temperature readings under load did not drop the USB connection.
+
 ## 0.3.0 (2026-12-28)
 
 ### Added

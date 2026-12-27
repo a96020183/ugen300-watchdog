@@ -1,0 +1,725 @@
+{
+ "package": "0.3.0",
+ "step": "done",
+ "pairs": [
+  {
+   "at_s": 0.2,
+   "when": "idle",
+   "held_c": 35.65,
+   "fresh_c": 35.75,
+   "held_ms": 0.7,
+   "fresh_ms": 13.7
+  },
+  {
+   "at_s": 2.3,
+   "when": "idle",
+   "held_c": 35.65,
+   "fresh_c": 35.7,
+   "held_ms": 1.71,
+   "fresh_ms": 13.1
+  },
+  {
+   "at_s": 4.5,
+   "when": "idle",
+   "held_c": 35.65,
+   "fresh_c": 35.85,
+   "held_ms": 1.24,
+   "fresh_ms": 22.1
+  },
+  {
+   "at_s": 6.6,
+   "when": "idle",
+   "held_c": 35.7,
+   "fresh_c": 35.7,
+   "held_ms": 1.6,
+   "fresh_ms": 13.4
+  },
+  {
+   "at_s": 8.8,
+   "when": "idle",
+   "held_c": 35.7,
+   "fresh_c": 35.7,
+   "held_ms": 1.61,
+   "fresh_ms": 13.0
+  },
+  {
+   "at_s": 11.0,
+   "when": "idle",
+   "held_c": 35.7,
+   "fresh_c": 35.7,
+   "held_ms": 1.47,
+   "fresh_ms": 12.8
+  },
+  {
+   "at_s": 13.1,
+   "when": "idle",
+   "held_c": 35.65,
+   "fresh_c": 35.75,
+   "held_ms": 1.26,
+   "fresh_ms": 14.9
+  },
+  {
+   "at_s": 15.3,
+   "when": "idle",
+   "held_c": 35.65,
+   "fresh_c": 35.7,
+   "held_ms": 1.78,
+   "fresh_ms": 12.9
+  },
+  {
+   "at_s": 17.5,
+   "when": "idle",
+   "held_c": 35.7,
+   "fresh_c": 35.7,
+   "held_ms": 1.6,
+   "fresh_ms": 13.1
+  },
+  {
+   "at_s": 19.6,
+   "when": "idle",
+   "held_c": 35.65,
+   "fresh_c": 35.7,
+   "held_ms": 1.59,
+   "fresh_ms": 12.5
+  },
+  {
+   "at_s": 20.1,
+   "when": "load",
+   "held_c": 35.7,
+   "fresh_c": 35.75,
+   "held_ms": 1.23,
+   "fresh_ms": 12.9
+  },
+  {
+   "at_s": 22.3,
+   "when": "load",
+   "held_c": 36.46,
+   "fresh_c": 36.46,
+   "held_ms": 1.29,
+   "fresh_ms": 15.8
+  },
+  {
+   "at_s": 24.4,
+   "when": "load",
+   "held_c": 36.35,
+   "fresh_c": 36.35,
+   "held_ms": 1.33,
+   "fresh_ms": 13.2
+  },
+  {
+   "at_s": 26.5,
+   "when": "load",
+   "held_c": 36.35,
+   "fresh_c": 36.35,
+   "held_ms": 1.33,
+   "fresh_ms": 12.2
+  },
+  {
+   "at_s": 28.7,
+   "when": "load",
+   "held_c": 36.35,
+   "fresh_c": 36.4,
+   "held_ms": 1.22,
+   "fresh_ms": 12.2
+  },
+  {
+   "at_s": 30.8,
+   "when": "load",
+   "held_c": 36.66,
+   "fresh_c": 36.66,
+   "held_ms": 1.34,
+   "fresh_ms": 13.4
+  },
+  {
+   "at_s": 32.9,
+   "when": "load",
+   "held_c": 36.61,
+   "fresh_c": 36.66,
+   "held_ms": 1.32,
+   "fresh_ms": 16.6
+  },
+  {
+   "at_s": 35.0,
+   "when": "load",
+   "held_c": 36.46,
+   "fresh_c": 36.51,
+   "held_ms": 1.33,
+   "fresh_ms": 13.2
+  },
+  {
+   "at_s": 37.2,
+   "when": "load",
+   "held_c": 36.46,
+   "fresh_c": 36.46,
+   "held_ms": 1.33,
+   "fresh_ms": 11.7
+  },
+  {
+   "at_s": 39.3,
+   "when": "load",
+   "held_c": 36.56,
+   "fresh_c": 36.66,
+   "held_ms": 1.09,
+   "fresh_ms": 13.5
+  },
+  {
+   "at_s": 41.4,
+   "when": "load",
+   "held_c": 36.76,
+   "fresh_c": 36.81,
+   "held_ms": 1.33,
+   "fresh_ms": 12.3
+  },
+  {
+   "at_s": 43.5,
+   "when": "load",
+   "held_c": 36.56,
+   "fresh_c": 36.51,
+   "held_ms": 1.22,
+   "fresh_ms": 12.9
+  },
+  {
+   "at_s": 45.6,
+   "when": "load",
+   "held_c": 36.61,
+   "fresh_c": 36.61,
+   "held_ms": 1.32,
+   "fresh_ms": 13.3
+  },
+  {
+   "at_s": 47.8,
+   "when": "load",
+   "held_c": 36.66,
+   "fresh_c": 36.86,
+   "held_ms": 1.41,
+   "fresh_ms": 28.9
+  },
+  {
+   "at_s": 49.9,
+   "when": "load",
+   "held_c": 36.71,
+   "fresh_c": 36.91,
+   "held_ms": 1.33,
+   "fresh_ms": 13.6
+  },
+  {
+   "at_s": 52.0,
+   "when": "load",
+   "held_c": 36.66,
+   "fresh_c": 36.66,
+   "held_ms": 1.22,
+   "fresh_ms": 12.1
+  },
+  {
+   "at_s": 54.1,
+   "when": "load",
+   "held_c": 36.71,
+   "fresh_c": 36.71,
+   "held_ms": 1.18,
+   "fresh_ms": 12.9
+  },
+  {
+   "at_s": 56.2,
+   "when": "load",
+   "held_c": 36.86,
+   "fresh_c": 36.86,
+   "held_ms": 0.94,
+   "fresh_ms": 13.5
+  },
+  {
+   "at_s": 58.3,
+   "when": "load",
+   "held_c": 36.76,
+   "fresh_c": 36.66,
+   "held_ms": 1.26,
+   "fresh_ms": 12.9
+  },
+  {
+   "at_s": 60.5,
+   "when": "load",
+   "held_c": 36.66,
+   "fresh_c": 36.66,
+   "held_ms": 0.95,
+   "fresh_ms": 11.6
+  },
+  {
+   "at_s": 62.6,
+   "when": "load",
+   "held_c": 36.71,
+   "fresh_c": 36.76,
+   "held_ms": 1.22,
+   "fresh_ms": 13.8
+  },
+  {
+   "at_s": 64.7,
+   "when": "load",
+   "held_c": 36.76,
+   "fresh_c": 36.81,
+   "held_ms": 1.35,
+   "fresh_ms": 13.0
+  },
+  {
+   "at_s": 66.9,
+   "when": "load",
+   "held_c": 36.71,
+   "fresh_c": 36.71,
+   "held_ms": 1.34,
+   "fresh_ms": 12.3
+  },
+  {
+   "at_s": 69.0,
+   "when": "load",
+   "held_c": 36.66,
+   "fresh_c": 36.76,
+   "held_ms": 1.36,
+   "fresh_ms": 12.9
+  },
+  {
+   "at_s": 71.1,
+   "when": "load",
+   "held_c": 36.76,
+   "fresh_c": 36.81,
+   "held_ms": 1.23,
+   "fresh_ms": 12.7
+  },
+  {
+   "at_s": 73.3,
+   "when": "load",
+   "held_c": 36.81,
+   "fresh_c": 36.86,
+   "held_ms": 1.34,
+   "fresh_ms": 12.5
+  },
+  {
+   "at_s": 75.4,
+   "when": "load",
+   "held_c": 36.76,
+   "fresh_c": 36.81,
+   "held_ms": 1.36,
+   "fresh_ms": 13.1
+  },
+  {
+   "at_s": 77.5,
+   "when": "load",
+   "held_c": 36.76,
+   "fresh_c": 36.86,
+   "held_ms": 1.34,
+   "fresh_ms": 15.0
+  },
+  {
+   "at_s": 79.6,
+   "when": "load",
+   "held_c": 36.86,
+   "fresh_c": 36.91,
+   "held_ms": 1.33,
+   "fresh_ms": 12.5
+  },
+  {
+   "at_s": 81.7,
+   "when": "load",
+   "held_c": 36.86,
+   "fresh_c": 36.86,
+   "held_ms": 0.95,
+   "fresh_ms": 11.5
+  },
+  {
+   "at_s": 83.9,
+   "when": "load",
+   "held_c": 36.81,
+   "fresh_c": 36.86,
+   "held_ms": 1.33,
+   "fresh_ms": 13.5
+  },
+  {
+   "at_s": 86.0,
+   "when": "load",
+   "held_c": 36.81,
+   "fresh_c": 36.86,
+   "held_ms": 0.96,
+   "fresh_ms": 11.4
+  },
+  {
+   "at_s": 88.1,
+   "when": "load",
+   "held_c": 36.91,
+   "fresh_c": 36.96,
+   "held_ms": 1.33,
+   "fresh_ms": 13.6
+  },
+  {
+   "at_s": 90.2,
+   "when": "load",
+   "held_c": 36.86,
+   "fresh_c": 36.91,
+   "held_ms": 1.34,
+   "fresh_ms": 12.2
+  },
+  {
+   "at_s": 92.3,
+   "when": "load",
+   "held_c": 36.86,
+   "fresh_c": 36.96,
+   "held_ms": 1.24,
+   "fresh_ms": 12.1
+  },
+  {
+   "at_s": 94.5,
+   "when": "load",
+   "held_c": 36.86,
+   "fresh_c": 36.91,
+   "held_ms": 1.34,
+   "fresh_ms": 13.2
+  },
+  {
+   "at_s": 96.6,
+   "when": "load",
+   "held_c": 36.91,
+   "fresh_c": 36.91,
+   "held_ms": 1.26,
+   "fresh_ms": 13.2
+  },
+  {
+   "at_s": 98.8,
+   "when": "load",
+   "held_c": 37.11,
+   "fresh_c": 37.06,
+   "held_ms": 1.37,
+   "fresh_ms": 14.1
+  },
+  {
+   "at_s": 100.9,
+   "when": "load",
+   "held_c": 36.86,
+   "fresh_c": 36.96,
+   "held_ms": 1.35,
+   "fresh_ms": 13.3
+  },
+  {
+   "at_s": 103.0,
+   "when": "load",
+   "held_c": 36.86,
+   "fresh_c": 36.86,
+   "held_ms": 1.34,
+   "fresh_ms": 13.6
+  },
+  {
+   "at_s": 105.1,
+   "when": "load",
+   "held_c": 36.91,
+   "fresh_c": 36.81,
+   "held_ms": 1.23,
+   "fresh_ms": 12.9
+  },
+  {
+   "at_s": 107.3,
+   "when": "load",
+   "held_c": 37.11,
+   "fresh_c": 37.11,
+   "held_ms": 1.34,
+   "fresh_ms": 14.5
+  },
+  {
+   "at_s": 109.4,
+   "when": "load",
+   "held_c": 36.86,
+   "fresh_c": 37.01,
+   "held_ms": 1.21,
+   "fresh_ms": 12.1
+  },
+  {
+   "at_s": 111.5,
+   "when": "load",
+   "held_c": 36.86,
+   "fresh_c": 36.96,
+   "held_ms": 1.34,
+   "fresh_ms": 13.5
+  },
+  {
+   "at_s": 113.6,
+   "when": "load",
+   "held_c": 36.86,
+   "fresh_c": 36.91,
+   "held_ms": 1.34,
+   "fresh_ms": 13.4
+  },
+  {
+   "at_s": 115.7,
+   "when": "load",
+   "held_c": 37.11,
+   "fresh_c": 37.11,
+   "held_ms": 0.91,
+   "fresh_ms": 11.0
+  },
+  {
+   "at_s": 117.8,
+   "when": "load",
+   "held_c": 37.06,
+   "fresh_c": 37.11,
+   "held_ms": 0.94,
+   "fresh_ms": 13.9
+  },
+  {
+   "at_s": 120.0,
+   "when": "load",
+   "held_c": 37.06,
+   "fresh_c": 37.11,
+   "held_ms": 1.33,
+   "fresh_ms": 12.1
+  },
+  {
+   "at_s": 122.1,
+   "when": "load",
+   "held_c": 37.06,
+   "fresh_c": 37.16,
+   "held_ms": 1.05,
+   "fresh_ms": 12.7
+  },
+  {
+   "at_s": 124.2,
+   "when": "load",
+   "held_c": 36.86,
+   "fresh_c": 37.01,
+   "held_ms": 1.19,
+   "fresh_ms": 13.0
+  },
+  {
+   "at_s": 126.3,
+   "when": "load",
+   "held_c": 37.01,
+   "fresh_c": 37.06,
+   "held_ms": 1.22,
+   "fresh_ms": 12.8
+  },
+  {
+   "at_s": 128.4,
+   "when": "load",
+   "held_c": 37.21,
+   "fresh_c": 37.21,
+   "held_ms": 1.33,
+   "fresh_ms": 13.3
+  },
+  {
+   "at_s": 130.6,
+   "when": "load",
+   "held_c": 37.01,
+   "fresh_c": 36.96,
+   "held_ms": 1.33,
+   "fresh_ms": 12.6
+  },
+  {
+   "at_s": 132.7,
+   "when": "load",
+   "held_c": 37.16,
+   "fresh_c": 37.16,
+   "held_ms": 1.33,
+   "fresh_ms": 21.8
+  },
+  {
+   "at_s": 134.8,
+   "when": "load",
+   "held_c": 37.06,
+   "fresh_c": 37.06,
+   "held_ms": 1.34,
+   "fresh_ms": 13.1
+  },
+  {
+   "at_s": 136.9,
+   "when": "load",
+   "held_c": 37.11,
+   "fresh_c": 37.16,
+   "held_ms": 1.26,
+   "fresh_ms": 13.6
+  },
+  {
+   "at_s": 139.0,
+   "when": "load",
+   "held_c": 37.01,
+   "fresh_c": 37.06,
+   "held_ms": 1.33,
+   "fresh_ms": 13.0
+  },
+  {
+   "at_s": 140.2,
+   "when": "idle again",
+   "held_c": 36.96,
+   "fresh_c": 37.06,
+   "held_ms": 1.4,
+   "fresh_ms": 13.1
+  },
+  {
+   "at_s": 142.3,
+   "when": "idle again",
+   "held_c": 36.46,
+   "fresh_c": 36.56,
+   "held_ms": 1.57,
+   "fresh_ms": 13.6
+  },
+  {
+   "at_s": 144.5,
+   "when": "idle again",
+   "held_c": 36.51,
+   "fresh_c": 36.56,
+   "held_ms": 1.57,
+   "fresh_ms": 13.5
+  },
+  {
+   "at_s": 146.6,
+   "when": "idle again",
+   "held_c": 36.35,
+   "fresh_c": 36.4,
+   "held_ms": 1.6,
+   "fresh_ms": 12.0
+  },
+  {
+   "at_s": 148.8,
+   "when": "idle again",
+   "held_c": 36.25,
+   "fresh_c": 36.4,
+   "held_ms": 1.45,
+   "fresh_ms": 12.8
+  },
+  {
+   "at_s": 150.9,
+   "when": "idle again",
+   "held_c": 36.25,
+   "fresh_c": 36.35,
+   "held_ms": 1.46,
+   "fresh_ms": 11.9
+  },
+  {
+   "at_s": 153.1,
+   "when": "idle again",
+   "held_c": 36.25,
+   "fresh_c": 36.35,
+   "held_ms": 1.41,
+   "fresh_ms": 13.5
+  },
+  {
+   "at_s": 155.2,
+   "when": "idle again",
+   "held_c": 36.25,
+   "fresh_c": 36.35,
+   "held_ms": 1.5,
+   "fresh_ms": 13.3
+  },
+  {
+   "at_s": 157.4,
+   "when": "idle again",
+   "held_c": 36.2,
+   "fresh_c": 36.35,
+   "held_ms": 1.61,
+   "fresh_ms": 12.5
+  },
+  {
+   "at_s": 159.6,
+   "when": "idle again",
+   "held_c": 36.2,
+   "fresh_c": 36.35,
+   "held_ms": 1.58,
+   "fresh_ms": 13.5
+  },
+  {
+   "at_s": 161.8,
+   "when": "idle again",
+   "held_c": 36.15,
+   "fresh_c": 36.25,
+   "held_ms": 1.34,
+   "fresh_ms": 12.0
+  },
+  {
+   "at_s": 163.9,
+   "when": "idle again",
+   "held_c": 36.15,
+   "fresh_c": 36.4,
+   "held_ms": 1.56,
+   "fresh_ms": 18.8
+  },
+  {
+   "at_s": 166.1,
+   "when": "idle again",
+   "held_c": 36.15,
+   "fresh_c": 36.3,
+   "held_ms": 1.5,
+   "fresh_ms": 12.9
+  },
+  {
+   "at_s": 168.2,
+   "when": "idle again",
+   "held_c": 36.15,
+   "fresh_c": 36.25,
+   "held_ms": 1.63,
+   "fresh_ms": 15.0
+  },
+  {
+   "at_s": 170.4,
+   "when": "idle again",
+   "held_c": 36.1,
+   "fresh_c": 36.25,
+   "held_ms": 1.31,
+   "fresh_ms": 13.4
+  },
+  {
+   "at_s": 172.5,
+   "when": "idle again",
+   "held_c": 36.05,
+   "fresh_c": 36.15,
+   "held_ms": 1.47,
+   "fresh_ms": 12.0
+  },
+  {
+   "at_s": 174.7,
+   "when": "idle again",
+   "held_c": 36.15,
+   "fresh_c": 36.15,
+   "held_ms": 1.51,
+   "fresh_ms": 12.5
+  },
+  {
+   "at_s": 176.9,
+   "when": "idle again",
+   "held_c": 36.05,
+   "fresh_c": 36.2,
+   "held_ms": 1.6,
+   "fresh_ms": 13.2
+  },
+  {
+   "at_s": 179.0,
+   "when": "idle again",
+   "held_c": 36.1,
+   "fresh_c": 36.15,
+   "held_ms": 1.24,
+   "fresh_ms": 13.9
+  }
+ ],
+ "hailort": "5.3.2",
+ "held_ms": {
+  "median": 1.33,
+  "max": 1.78
+ },
+ "fresh_ms": {
+  "median": 13.1,
+  "max": 28.9
+ },
+ "biggest_gap_c": 0.25,
+ "held_range_c": [
+  35.65,
+  37.21
+ ],
+ "is_current": true,
+ "release_s": 0.26,
+ "other_while_held": {
+  "ok": false,
+  "s": 0.48,
+  "why": "latform\\pyhailort\\pyhailort.py\", line 3256, in _open_vdevice\r\n    with ExceptionWrapper():\r\n  File \"C:\\robinsave-dev\\.venv-hailo\\lib\\site-packages\\hailo_platform\\pyhailort\\pyhailort.py\", line 111, in __exit__\r\n    self._raise_indicative_status_exception(value)\r\n  File \"C:\\robinsave-dev\\.venv-hailo\\lib\\site-packages\\hailo_platform\\pyhailort\\pyhailort.py\", line 159, in _raise_indicative_status_exception\r\n    raise self.create_exception_from_status(error_code) from libhailort_exception\r\nhailo_platform.pyhailort._pyhailort.HailoRTException: libhailort failed with error: 98 (HAILO_LIBUSB_FAILURE)\r\n"
+ },
+ "self_while_held": {
+  "ok": false,
+  "why": "HailoRTException('libhailort failed with error: 98 (HAILO_LIBUSB_FAILURE)')"
+ },
+ "other_after_letting_go": {
+  "ok": false,
+  "s": 0.55,
+  "why": "rt\\pyhailort.py\", line 3256, in _open_vdevice\r\n    with ExceptionWrapper():\r\n  File \"C:\\robinsave-dev\\.venv-hailo\\lib\\site-packages\\hailo_platform\\pyhailort\\pyhailort.py\", line 111, in __exit__\r\n    self._raise_indicative_status_exception(value)\r\n  File \"C:\\robinsave-dev\\.venv-hailo\\lib\\site-packages\\hailo_platform\\pyhailort\\pyhailort.py\", line 159, in _raise_indicative_status_exception\r\n    raise self.create_exception_from_status(error_code) from libhailort_exception\r\nhailo_platform.pyhailort.pyhailort.HailoRTInvalidOperationException: Invalid operation. See hailort.log for more information\r\n"
+ },
+ "safe_to_forget": false
+}

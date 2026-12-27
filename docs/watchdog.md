@@ -16,7 +16,9 @@ The CPU side was a stand-in that answers at once. So this shows that no call was
 | One hour without a pause, child killed 29 times | 343,856 calls, 0 lost, 343,024 of them on the chip; back in 1.2 to 2.0 s; the slowest call took 3.2 s | [hour][m3] |
 | A second hour, child killed 29 times, and once the USB connection dropped unexpectedly | 343,766 calls, 0 lost, 343,063 of them on the chip; back in 1.2 to 1.3 s; the slowest call took 1.8 s; 118 temperature readings, at most 44.5 °C | [hour 2][m5] |
 
-**One failure was not made on purpose.** After 28 minutes of the second hour, HailoRT reported `HAILO_COMMUNICATION_CLOSED` (62) and then `LIBUSB_ERROR_IO` while the chip temperature was being read. The call that was waiting took 1.8 s and was answered by the CPU side. The watchdog started a new child, and the chip was answering again within the same minute: 29 kills, 30 recoveries in the file. A temperature reading opens the physical device once more between two calls, so the reading itself may have caused this. It happened once in 118 readings under full load, and never in 4,416 readings in RobinSave, where the chip had pauses. I do not know the cause yet.
+**One failure was not made on purpose.** After 28 minutes of the second hour, HailoRT reported `HAILO_COMMUNICATION_CLOSED` (62) and then `LIBUSB_ERROR_IO` while the chip temperature was being read. The call that was waiting took 1.8 s and was answered by the CPU side. The watchdog started a new child, and the chip was answering again within the same minute: 29 kills, 30 recoveries in the file.
+
+A temperature reading opens the physical device once more between two calls, so I suspected the reading. To test that, I read the temperature every half second for 30 minutes while YOLOX ran: 1,464 readings that opened the device each time, as this package does, and 1,800 readings with one device kept open. The connection never dropped ([thermal_ab][m6]). So I could not make it happen again, and I do not know the cause.
 
 The slowest call of the first hour (3.2 s) has no explanation: nothing was logged, and the chip answered it.
 
@@ -24,13 +26,14 @@ In the first round the chip temperature could not be read, because pyHailoRT had
 
 Not tested with this package: pulling the stick. That was only done in RobinSave, below.
 
-To repeat it: `tools/real_device_check.py`, `tools/llm_check.py` and `tools/soak_check.py`.
+To repeat it: `tools/real_device_check.py`, `tools/llm_check.py`, `tools/soak_check.py` and `tools/thermal_ab.py`.
 
 [m1]: https://github.com/a96020183/ugen300-watchdog/blob/main/docs/data/ugen300_2026-12-28/short.json
 [m2]: https://github.com/a96020183/ugen300-watchdog/blob/main/docs/data/ugen300_2026-12-28/llm.json
 [m3]: https://github.com/a96020183/ugen300-watchdog/blob/main/docs/data/ugen300_2026-12-28/hour.json
 [m4]: https://github.com/a96020183/ugen300-watchdog/blob/main/docs/data/ugen300_2026-12-28/after_fix_3min.json
 [m5]: https://github.com/a96020183/ugen300-watchdog/blob/main/docs/data/ugen300_2026-12-28/hour_2.json
+[m6]: https://github.com/a96020183/ugen300-watchdog/blob/main/docs/data/ugen300_2026-12-28/thermal_ab.json
 
 ## Measured in RobinSave, before this package existed
 
@@ -64,11 +67,15 @@ In the recovery files, `ROBINSAVE_CHIP_FAKE` is set to `hailo_harness:chip_qwen`
 ## What the real device taught me
 
 - Do not fake an unplug with `pnputil /disable-device` while HailoRT holds the stick. Windows queues the disable for the next boot and the stick keeps working, then comes back disabled after the next replug or reboot.
-- Keep the physical device object alive when you read the temperature. `vdevice.get_physical_devices()[0].control` on one line releases the device, and every later read fails.
+- **Let go of every physical device object before you release the VDevice.** I left this out once on purpose, on 28 December 2026: I held the object from `vdevice.get_physical_devices()[0]`, released the VDevice, and tried to open the stick again, first from another program and then from the same one. Both failed with `HAILO_LIBUSB_FAILURE` (98). After I had let go of the object, and also after my program had ended, the stick refused every new connection with `HAILO_INVALID_OPERATION` (6) and "Failed to connect to USB device on port". In HailoRT's source code that status is the answer of the stick itself. It did not recover in the 9 minutes that I watched ([what I did][h1], [the 9 minutes][h2]). `read_thermal` in this package lets go after every reading, so the watchdog does not do this.
+- Keep that object alive while you read the temperature. `vdevice.get_physical_devices()[0].control` on one line releases the device, and every later read fails. So: `dev = vdevice.get_physical_devices()[0]`, then `dev.control.get_chip_temperature()`, then `del dev`.
 - Kernel-PnP event 1010 did not appear on a real unplug, so the app's own errors (`HAILO_LIBUSB_FAILURE`, `HAILO_OUT_OF_PHYSICAL_DEVICES`) are the signal to watch.
 - On Windows, only one process can open the stick. Every other one gets `LIBUSB_ERROR_ACCESS` and `HAILO_LIBUSB_FAILURE` (98), which reads like a driver fault. `hailortcli scan` still lists the stick.
 - `hailortcli run` refuses the Hailo-10H and points to `run2`.
 - Releasing one LLM and loading another on the same VDevice broke the device (`HAILO_TIMEOUT`, then `HAILO_INVALID_OPERATION`), with Qwen2-1.5B and Qwen2.5-1.5B in either order. Start a new child to change models.
+
+[h1]: https://github.com/a96020183/ugen300-watchdog/blob/main/docs/data/ugen300_2026-12-28/held_device.json
+[h2]: https://github.com/a96020183/ugen300-watchdog/blob/main/docs/data/ugen300_2026-12-28/held_device_after.json
 
 ## What it does not do
 
