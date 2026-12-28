@@ -97,7 +97,7 @@ def link_down_after_fw(f):
         score, title = 84, 'The board loses the PCIe link when the driver puts the Hailo-10H to sleep'
     return Finding('pcie-power-saving', score, title, 'The hailo1x driver switches the chip between the power states D0 and D3. Some host boards and PCIe switches do not bring the link back.',
                    [change('echo "options hailo1x_pci no_power_mode=Y" | sudo tee /etc/modprobe.d/hailo1x_pci.conf'), change('sudo reboot'), look('cat /sys/module/hailo1x_pci/parameters/no_power_mode'),
-                    note('No change? Switch ASPM off for this link (kernel parameter pcie_aspm=off), then test without the adapter or switch and in another slot.')],
+                    note('No change? Switch ASPM off (kernel parameter pcie_aspm.policy=performance; pcie_aspm=off only tells the kernel to leave the BIOS setting alone), then test without the adapter or switch and in another slot.')],
                    f.lines(r'\blink\b[^\n]*(?:down|lost|drop)|D3hot|D3cold|no_power_mode|DPC'), forum(18275, 20105))
 
 

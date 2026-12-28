@@ -32,7 +32,7 @@ def import_in_venv(f):
 def lost_while_running(f):
     if f.family != '10' and f.has(r'Failed launch transfer[^\n]*(?<!\d)-?(?:6|14)\b|device file /dev/hailo\d? with error 6|state out of sync|FW_CONTROL_FAILURE[\s\S]{0,400}after|not responding to[^\n]*control') and f.has(r'after|sometimes|minutes|hours|random|intermittent|period'):
         return Finding('lost-while-running', 68, 'The chip leaves the PCIe bus, or stops answering, while it works', 'The driver could still talk to it before. That points to the PCIe link, heat or power, and in some reports to an old driver.',
-                       [look('sudo dmesg | grep -i -E "hailo|pcie|AER" | tail -60'), look('hailortcli measure-power 2>/dev/null; hailortcli fw-control identify'), note('Switch PCIe power saving off (kernel parameter pcie_aspm=off) and try gen 2 instead of gen 3.'),
+                       [look('sudo dmesg | grep -i -E "hailo|pcie|AER" | tail -60'), look('hailortcli measure-power 2>/dev/null; hailortcli fw-control identify'), note('Switch PCIe power saving off (kernel parameter pcie_aspm.policy=performance; pcie_aspm=off only tells the kernel to leave the BIOS setting alone) and try gen 2 instead of gen 3.'),
                         note('Update driver, library and firmware together to 4.23 or newer, and cool the module.')], f.lines('launch transfer|error 6|out of sync'), forum(2929, 9374))
     return None
 
