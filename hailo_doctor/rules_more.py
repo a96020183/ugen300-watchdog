@@ -32,7 +32,7 @@ def import_in_venv(f):
 def lost_while_running(f):
     if f.family != '10' and f.has(r'Failed launch transfer[^\n]*(?<!\d)-?(?:6|14)\b|device file /dev/hailo\d? with error 6|state out of sync|FW_CONTROL_FAILURE[\s\S]{0,400}after|not responding to[^\n]*control') and f.has(r'after|sometimes|minutes|hours|random|intermittent|period'):
         return Finding('lost-while-running', 68, 'The chip leaves the PCIe bus, or stops answering, while it works', 'The driver could still talk to it before. That points to the PCIe link, heat or power, and in some reports to an old driver.',
-                       [look('sudo dmesg | grep -i -E "hailo|pcie|AER" | tail -60'), look('hailortcli measure-power 2>/dev/null; hailortcli fw-control identify'), note('Switch PCIe power saving off (kernel parameter pcie_aspm=off) and try gen 2 instead of gen 3.'),
+                       [look('sudo dmesg | grep -i -E "hailo|pcie|AER" | tail -60'), look('hailortcli measure-power 2>/dev/null; hailortcli fw-control identify'), note('Switch PCIe power saving off (kernel parameter pcie_aspm.policy=performance; pcie_aspm=off only tells the kernel to leave the BIOS setting alone) and try gen 2 instead of gen 3.'),
                         note('Update driver, library and firmware together to 4.23 or newer, and cool the module.')], f.lines('launch transfer|error 6|out of sync'), forum(2929, 9374))
     return None
 
@@ -47,6 +47,11 @@ def bad_control_response(f):
 
 @rule
 def bars(f):
+    if f.has(r'Failed reading device BARs') and f.has(r'Firmware loaded in|Firmware Batch loaded|Failed (?:to )?launch transfer'):       # it had registers before
+        return Finding('lost-while-running', 76, 'The chip was there and then left the PCIe bus', 'The firmware loaded and the chip worked, so the driver could reach its registers. Later nothing answers any more. That points to the PCIe link, power or heat.',
+                       [look('sudo lspci -vv -d 1e60: | grep -i -E "LnkCap|LnkSta|DevSta|CESta"'), note('To get it back without a restart, remove the device and scan again (the address is the first column of lspci):'),
+                        change('echo 1 | sudo tee /sys/bus/pci/devices/0000:01:00.0/remove; echo 1 | sudo tee /sys/bus/pci/rescan'),
+                        note('So that it does not come back: limit the slot to PCIe gen 2, and cool the module.' + (' On a Hailo-10H also try the driver option no_power_mode=Y.' if f.family == '10' else ''))], f.lines('BARs|launch transfer|disconnected'), forum(19794))
     if f.has(r'Failed reading device BARs|BAR \d[^\n]*(?:no space|can.t assign|failed to assign)'):
         return Finding('pcie-bars', 86, 'The computer gave the chip no memory window on PCIe', 'The driver finds the chip but cannot reach its registers. This is a setting of the board (BIOS or device tree), not of HailoRT.',
                        [look('sudo dmesg | grep -i -E "BAR|pci.*assign"'), look('sudo lspci -vv -d 1e60:'), note('PC: turn "Above 4G decoding" on or off in the BIOS and update it. ARM board: enlarge the PCIe memory range in the device tree.')], f.lines('BAR'), forum(2051))

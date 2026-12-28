@@ -80,7 +80,7 @@ From an error text alone: not often. I kept 36 forum threads unread until the ru
 
 On the computer itself it reads the versions instead of guessing them from a post. How much that helps has not been measured.
 
-The rules come from forum threads and issues with a known answer, and nearly every rule links them (132 rules, 240 forum threads). That it answers those threads proves little.
+The rules come from forum threads and issues with a known answer, and nearly every rule links them (133 rules, 240 forum threads). That it answers those threads proves little.
 
 How these numbers were made, with the thread ids and every single result, is in [docs/evidence.md](https://github.com/a96020183/ugen300-watchdog/blob/main/docs/evidence.md).
 

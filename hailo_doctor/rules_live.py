@@ -77,6 +77,17 @@ def stick_permission(f):
 
 
 @rule
+def stick_refuses(f):
+    """Seen on a UGen300 with HailoRT 5.3.2. The status behind this sentence is the chip's own answer (usb_host_side.cpp), not libusb's."""
+    if not f.has(r'Failed to connect to USB device on port[^\n]*(?:INVALID_OPERATION|\(6\))'):
+        return None
+    return Finding('stick-refuses', 84, 'The stick answers, but it refuses every new connection', 'The USB cable, the driver and the rights are fine: this status comes from the stick itself. It was seen after a program had released its VDevice while it still held an object from get_physical_devices().',
+                   [note('Close every program that uses the stick.'), note('Unplug the stick, wait 10 seconds and plug it in again: that cuts its power. Nobody has tried this on exactly this fault yet. The one stick seen like this still refused after 9 minutes and worked again 17 hours later, for an unknown reason.'),
+                    note('Your own program reads the temperature? Let go of the object from get_physical_devices() before you release the VDevice.')],
+                   f.lines('Failed to connect to USB device on port'), ['https://github.com/a96020183/ugen300-watchdog/blob/main/docs/watchdog.md'])
+
+
+@rule
 def run_is_not_for_this_chip(f):
     if f.has(r'The "run" command is not supported for this device type'):
         return Finding('use-run2', 95, '"hailortcli run" does not work with this chip, "hailortcli run2" does', 'The old command is only for the Hailo-8 family.',

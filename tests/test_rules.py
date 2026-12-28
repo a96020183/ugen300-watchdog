@@ -32,6 +32,7 @@ CASES = [   # (rule, expected id, text). The texts are made up: the message itse
     ('firmware_boot', 'hardware', 'hailortcli logs runtime on the Hailo-10H: DDR failed'),
     ('firmware_boot', 'pcie-link', 'hailo 0000:01:00.0: Timeout waiting for soft reset, boot status 4294967295'),
     ('firmware_boot', 'firmware-boot-timeout', 'hailo 0000:01:00.0: Timeout waiting for firmware file\nhailo 0000:01:00.0: Failed activating board -110'),
+    ('firmware_boot', 'board-9-memory', 'hailo1x: Init module. driver version 5.3.0\nhailo1x 0000:01:00.0: Board SKU-ID is: 9\nhailo1x 0000:01:00.0: Failed writing SOC firmware on stage 2'),
     ('link_down_after_fw', 'pcie-power-saving', 'hailo1x 0000:01:00.0: Probing on: 1e60:45c4\nhailo1x 0000:01:00.0: Unable to change power state from D3hot to D0, device inaccessible'),
     ('link_down_after_fw', 'pcie-power-saving', 'Hailo-10H: the PCIe link goes down after the firmware has started\npcieport 0000:00:1c.0: DPC: containment event'),
     ('virtual_machine', 'vm-passthrough', 'Hailo-8 in a Proxmox VM with PCIe passthrough: after a restart of the guest the driver fails'),
@@ -48,6 +49,7 @@ CASES = [   # (rule, expected id, text). The texts are made up: the message itse
     ('harmless_logs', 'pcie-corrected', 'hailo 0000:01:00.0: PCIe Bus Error: severity=Corrected, type=Physical Layer'),
     # rules_live, seen on a real UGen300
     ('device_busy', 'device-busy', 'UGen300 on Windows 11\n[HailoRT] [error] CHECK failed - Failed to open USB device, libusb error: LIBUSB_ERROR_ACCESS\nstatus=HAILO_LIBUSB_FAILURE(98)'),
+    ('stick_refuses', 'stick-refuses', '[HailoRT] [error] CHECK_SUCCESS failed with status=12133 - Failed to connect to USB device on port HAILO_INVALID_OPERATION(6)'),
     ('stick_permission', 'stick-permission', 'UGen300 on Ubuntu 24.04\n[HailoRT] [error] CHECK failed - Failed to open USB device, libusb error: LIBUSB_ERROR_ACCESS'),
     ('run_is_not_for_this_chip', 'use-run2', '[HailoRT CLI] [error] CHECK failed - The "run" command is not supported for this device type! Use "run2" instead.'),
     ('weak_usb_port', 'weak-usb-port', '[HailoRT] [warning] USB-C source electrical current advertised: 1.5A. The module may run in reduced-performance mode.'),
@@ -208,6 +210,7 @@ CASES = [   # (rule, expected id, text). The texts are made up: the message itse
     ('lost_while_running', 'lost-while-running', 'Hailo-8, after 20 minutes:\n[HailoRT] [error] Failed launch transfer, errno 6'),
     ('bad_control_response', 'pcie-link', '[HailoRT] [error] MD5 validation of control response failed.'),
     ('bars', 'pcie-bars', 'hailo 0000:01:00.0: Failed reading device BARs, err -12'),
+    ('bars', 'lost-while-running', 'hailo1x 0000:01:00.0: Firmware loaded in 949 ms\nhailo1x 0000:01:00.0: Failed to launch transfer\nhailo1x 0000:01:00.0: Failed reading device BARs, device may be disconnected'),
     ('user_config', 'no-user-config', '[HailoRT] [error] Failed to examine user config'),
     ('no_nms_output', 'no-nms-output', 'hailonet: NMS score threshold is set, but there is no NMS output in this model.'),
     ('hailonet_is_hailort', 'gst-plugin', 'gst-inspect-1.0 lists all TAPPAS elements except hailonet'),
