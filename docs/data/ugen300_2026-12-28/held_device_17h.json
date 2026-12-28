@@ -1,0 +1,99 @@
+{
+  "package": "0.3.0",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.11",
+  "hailort": "5.3.2",
+  "hef": "yolox_tiny.hef",
+  "first_open_s": 0.9,
+  "kills": [
+    {
+      "answered_by": "cpu",
+      "answer_s": 0.53,
+      "back_s": 1.1,
+      "ok": true
+    },
+    {
+      "answered_by": "cpu",
+      "answer_s": 0.52,
+      "back_s": 1.0,
+      "ok": true
+    },
+    {
+      "answered_by": "cpu",
+      "answer_s": 0.52,
+      "back_s": 1.1,
+      "ok": true
+    },
+    {
+      "answered_by": "cpu",
+      "answer_s": 0.52,
+      "back_s": 1.0,
+      "ok": true
+    },
+    {
+      "answered_by": "cpu",
+      "answer_s": 0.53,
+      "back_s": 1.0,
+      "ok": true
+    }
+  ],
+  "late": [
+    {
+      "limit_s": 3,
+      "answered_by": "cpu",
+      "answer_s": 3.02,
+      "back_s": 1.0,
+      "ok": true
+    },
+    {
+      "limit_s": 3,
+      "answered_by": "cpu",
+      "answer_s": 3.03,
+      "back_s": 1.0,
+      "ok": true
+    }
+  ],
+  "replugs": [],
+  "calls": {
+    "n": 200,
+    "on_chip": 200,
+    "mean_ms": 11.9
+  },
+  "thermal": {
+    "at": "2026-12-28 22:58:48",
+    "ts0_c": 25.5,
+    "ts1_c": 25.3,
+    "max_c": 25.5,
+    "throttling_error": "not supported by this firmware (asked once)"
+  },
+  "thermal_s": [
+    0.109,
+    0.141,
+    0.14,
+    0.141,
+    0.109
+  ],
+  "health": {
+    "serving": "chip",
+    "gave_up": false,
+    "hot": false,
+    "wedged": false,
+    "failed_restarts": 0,
+    "restart_error": null,
+    "recoveries": 7,
+    "last_failure": [
+      "22:59:03",
+      "ChipHung('too_long gave no answer in 3.0 s')"
+    ],
+    "last_recovery_s": 0.9,
+    "hedged": {},
+    "consecutive_errors": {
+      "once": 0,
+      "busy once": 0
+    },
+    "spare_ready": true,
+    "spare_error": null,
+    "restarting": false
+  },
+  "passed": true
+}

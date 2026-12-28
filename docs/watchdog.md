@@ -67,7 +67,7 @@ In the recovery files, `ROBINSAVE_CHIP_FAKE` is set to `hailo_harness:chip_qwen`
 ## What the real device taught me
 
 - Do not fake an unplug with `pnputil /disable-device` while HailoRT holds the stick. Windows queues the disable for the next boot and the stick keeps working, then comes back disabled after the next replug or reboot.
-- **Let go of every physical device object before you release the VDevice.** I left this out once on purpose, on 28 December 2026: I held the object from `vdevice.get_physical_devices()[0]`, released the VDevice, and tried to open the stick again, first from another program and then from the same one. Both failed with `HAILO_LIBUSB_FAILURE` (98). After I had let go of the object, and also after my program had ended, the stick refused every new connection with `HAILO_INVALID_OPERATION` (6) and "Failed to connect to USB device on port". In HailoRT's source code that status is the answer of the stick itself. It did not recover in the 9 minutes that I watched ([what I did][h1], [the 9 minutes][h2]). `read_thermal` in this package lets go after every reading, so the watchdog does not do this.
+- **Let go of every physical device object before you release the VDevice.** I left this out once on purpose, on 28 December 2026: I held the object from `vdevice.get_physical_devices()[0]`, released the VDevice, and tried to open the stick again, first from another program and then from the same one. Both failed with `HAILO_LIBUSB_FAILURE` (98). After I had let go of the object, and also after my program had ended, the stick refused every new connection with `HAILO_INVALID_OPERATION` (6) and "Failed to connect to USB device on port". In HailoRT's source code that status is the answer of the stick itself. It did not recover in the 9 minutes that I watched ([what I did][h1], [the 9 minutes][h2]). Seventeen hours later it worked again and passed the short check ([result][h3]). Nobody had unplugged it and Windows had not been restarted, so I do not know what brought it back. The stick was cool by then, 25 °C instead of at least 35 °C in the runs before, so it may have lost its power in between, for example while the notebook slept. `read_thermal` in this package lets go after every reading, so the watchdog does not do this.
 - Keep that object alive while you read the temperature. `vdevice.get_physical_devices()[0].control` on one line releases the device, and every later read fails. So: `dev = vdevice.get_physical_devices()[0]`, then `dev.control.get_chip_temperature()`, then `del dev`.
 - Kernel-PnP event 1010 did not appear on a real unplug, so the app's own errors (`HAILO_LIBUSB_FAILURE`, `HAILO_OUT_OF_PHYSICAL_DEVICES`) are the signal to watch.
 - On Windows, only one process can open the stick. Every other one gets `LIBUSB_ERROR_ACCESS` and `HAILO_LIBUSB_FAILURE` (98), which reads like a driver fault. `hailortcli scan` still lists the stick.
@@ -76,6 +76,7 @@ In the recovery files, `ROBINSAVE_CHIP_FAKE` is set to `hailo_harness:chip_qwen`
 
 [h1]: https://github.com/a96020183/ugen300-watchdog/blob/main/docs/data/ugen300_2026-12-28/held_device.json
 [h2]: https://github.com/a96020183/ugen300-watchdog/blob/main/docs/data/ugen300_2026-12-28/held_device_after.json
+[h3]: https://github.com/a96020183/ugen300-watchdog/blob/main/docs/data/ugen300_2026-12-28/held_device_17h.json
 
 ## What it does not do
 
