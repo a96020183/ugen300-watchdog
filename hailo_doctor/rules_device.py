@@ -1,5 +1,5 @@
 """Is the chip there, does the driver build and load, does the firmware start."""
-from .base import DRIVERS, Finding, change, forum, look, note, reinstall, rule
+from .base import DEVZONE, DRIVERS, Finding, change, forum, look, note, reinstall, rule
 from .facts import ver
 
 
@@ -64,6 +64,11 @@ def firmware_file_missing(f):
 
 @rule
 def firmware_boot(f):
+    # The device tree for board 9 has layout_byte_swap 3 2 1 0 in 5.3.0 and 2 3 1 0 from 5.4.0 on; no other board changed. Read from Hailo's firmware packages.
+    if f.has(r'SKU-ID(?: is)?:? ?9(?!\d)|u-boot-9\.dtb') and f.has(r'DDR failed|Timeout waiting for firmware file|on stage 2') and f.driver and ver(f.driver) < (5, 4, 0):
+        return Finding('board-9-memory', 79, 'The memory settings for this board (SKU-ID 9) changed after your version', f'You have {f.driver}. In the firmware package 5.4.0 the order of the memory bytes is different for this board, and only for this one. Try the newer version before you send the module back.',
+                       [note(f'Install driver, firmware and HailoRT 5.5.0 (at least 5.4.0), all the same version, from {DEVZONE}.'), change('sudo poweroff'), note('Take the power away, not only a restart. Then look at the start again:'), look('sudo dmesg | grep -i hailo'),
+                        note('Same line with 5.4.0 or newer: test the module in another computer, then ask the shop or Hailo for a replacement.')], f.lines(r'SKU-ID|DDR failed|stage 2|firmware file'), forum(20048))
     if f.has(r'DDR failed|safety fatal interrupt'):
         return Finding('hardware', 88, 'The memory test on the Hailo-10H fails while it starts', 'This log line comes from the chip itself, so it is very likely the board or its power, not your software.',
                        [change('sudo poweroff'), note('Reseat the board and the ribbon cable and use the official power supply. Then test once with a fresh SD card and only the official package.'),
@@ -91,7 +96,7 @@ def link_down_after_fw(f):
     if f.family != '10' or not (down or asleep or told):
         return None
     fatal = f.has(r'DPC: containment|severity=Uncorrected|severity=Uncorrectable|Surprise Down|\bSDES\b')
-    if fatal or not (down or asleep):       # the hardware lost the link by itself: sleep is only the first suspect
+    if fatal or not (down or asleep) or f.has(r'Failed (?:to )?launch transfer'):       # lost by itself, or in the middle of the work: sleep is only the first suspect
         score, title = 72, 'The board loses the PCIe link; power saving is the first thing to rule out'
     else:
         score, title = 84, 'The board loses the PCIe link when the driver puts the Hailo-10H to sleep'

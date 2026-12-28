@@ -7,12 +7,14 @@ Versions follow [semantic versioning](https://semver.org/). Before 1.0, a minor 
 ### Added
 
 - `hailo-doctor` recognises a stick that answers and refuses every new connection (`HAILO_INVALID_OPERATION`, "Failed to connect to USB device on port").
+- `hailo-doctor` knows that the memory settings for the Hailo-10H board with SKU-ID 9 changed between 5.3.0 and 5.4.0. It now says to try the newer version before the module goes back to the shop.
 - `docs/watchdog.md`: a warning about the order of release. A physical device object that is still held when the VDevice is released can leave the stick refusing every connection. The package itself does not do this.
 - `tools/thermal_ab.py` and its result: 3,264 temperature readings under load did not drop the USB connection.
 
 ### Fixed
 
 - Two pieces of advice said that `pcie_aspm=off` switches PCIe power saving off. It does not: it tells the kernel to leave the BIOS setting alone. They now name `pcie_aspm.policy=performance`.
+- "Failed reading device BARs" after the firmware had loaded was explained as a missing memory window. The chip had worked before, so this is a lost link, and the text now says so.
 
 ## 0.3.0 (2026-12-28)
 
