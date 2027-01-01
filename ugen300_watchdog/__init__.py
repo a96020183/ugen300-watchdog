@@ -30,4 +30,4 @@ from .core import (CannotSend, ChipBusy, ChipCallError, ChipGone, ChipHung, Chip
 
 __all__ = ['ChipProcess', 'Supervisor', 'Watch', 'read_thermal', 'is_timeout',
            'ChipHung', 'ChipGone', 'ChipBusy', 'ChipCallError', 'CannotSend', 'SupervisorSwitching']
-__version__ = '0.3.0'
+__version__ = '0.3.1'

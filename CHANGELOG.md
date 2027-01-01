@@ -2,13 +2,14 @@
 
 Versions follow [semantic versioning](https://semver.org/). Before 1.0, a minor version may change the interface.
 
-## Unreleased
+## 0.3.1 (2027-01-01)
 
 ### Added
 
 - `hailo-doctor` recognises a stick that answers and refuses every new connection (`HAILO_INVALID_OPERATION`, "Failed to connect to USB device on port").
 - `hailo-doctor` knows that the memory settings for the Hailo-10H board with SKU-ID 9 changed between 5.3.0 and 5.4.0. It now says to try the newer version before the module goes back to the shop.
 - `docs/watchdog.md`: a warning about the order of release. A physical device object that is still held when the VDevice is released can leave the stick refusing every connection. The package itself does not do this.
+- README: a picture of a real run on the UGen300, with the recorded text next to the raw files.
 - `tools/thermal_ab.py` and its result: 3,264 temperature readings under load did not drop the USB connection.
 
 ### Fixed
