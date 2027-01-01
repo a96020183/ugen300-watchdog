@@ -1,0 +1,35 @@
+> hailortcli fw-control identify
+[HailoRT] [error] CHECK failed - Failed to open USB device, libusb error: LIBUSB_ERROR_ACCESS
+[HailoRT] [error] CHECK failed - Failed to open USB device, libusb error: LIBUSB_ERROR_ACCESS
+[HailoRT] [error] CHECK_SUCCESS failed with status=HAILO_LIBUSB_FAILURE(98) -
+[HailoRT] [error] CHECK_SUCCESS failed with status=HAILO_LIBUSB_FAILURE(98) -
+[HailoRT] [error] CHECK_SUCCESS failed with status=HAILO_LIBUSB_FAILURE(98) -
+[HailoRT] [error] CHECK_SUCCESS failed with status=HAILO_LIBUSB_FAILURE(98) -
+[HailoRT] [error] CHECK_SUCCESS failed with status=HAILO_LIBUSB_FAILURE(98) - Failed to connect to server
+[HailoRT] [error] CHECK_SUCCESS failed with status=HAILO_LIBUSB_FAILURE(98) -
+[HailoRT] [error] CHECK_SUCCESS failed with status=HAILO_LIBUSB_FAILURE(98) -
+[HailoRT CLI] [error] CHECK_SUCCESS failed with status=HAILO_LIBUSB_FAILURE(98) -
+[HailoRT CLI] [error] CHECK_SUCCESS failed with status=HAILO_LIBUSB_FAILURE(98) -
+
+> python -m hailo_doctor --report 3_report.md
+Found: chip hailo10h, HailoRT 5.3.2
+
+What the output says: Something else already holds the chip: another program, or another VDevice in the same program
+  Over USB only one program can open the chip at a time. The next one gets LIBUSB_ERROR_ACCESS
+  (HAILO_LIBUSB_FAILURE, 98).
+  Based on:
+     [HailoRT] [error] CHECK failed - Failed to open USB device, libusb error: LIBUSB_ERROR_ACCESS
+     [HailoRT] [error] CHECK_SUCCESS failed with status=HAILO_LIBUSB_FAILURE(98) -
+     [HailoRT] [error] CHECK_SUCCESS failed with status=HAILO_LIBUSB_FAILURE(98) - Failed to connect to server
+  What to do:
+     $ tasklist | findstr /i "python hailo"
+     Close the other program that uses the chip (a web app or a script that is still running), then
+     try again.
+     Nothing else is running and it still fails: unplug the device for 5 seconds. If that does not
+     help, check the driver in Device Manager.
+
+Status codes in the text:
+  98 HAILO_LIBUSB_FAILURE: libusb operation failed
+
+Report for a forum post or an issue: 3_report.md
+Names, addresses and serial numbers are removed as far as they are recognised. Please read it before you post it.

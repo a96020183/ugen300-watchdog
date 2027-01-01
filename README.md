@@ -8,6 +8,10 @@ Two unofficial tools for Hailo AI chips: Raspberry Pi AI HAT+ and AI HAT+ 2, Hai
 - **`hailo-doctor`** gathers what forum helpers ask for (device, driver, versions, firmware, logs) into one report that you can post, and flags versions that do not match. Its checks only read.
 - **`ugen300_watchdog`** is a Python library. It keeps your app answering from a CPU model that you provide while the chip hangs, is unplugged or runs hot. [Jump to it](#the-watchdog).
 
+![A terminal. First, hailortcli fw-control identify prints a list of errors: Failed to open USB device, LIBUSB_ERROR_ACCESS, HAILO_LIBUSB_FAILURE(98). Then hailo-doctor says what they mean: something else already holds the chip, over USB only one program can open it at a time, so close the other program and try again.](https://raw.githubusercontent.com/a96020183/ugen300-watchdog/main/docs/images/hailo-doctor-busy.png)
+
+Recorded on my UGen300 while another program was using it. The errors look like a driver fault, and the driver is fine. [The full text](https://github.com/a96020183/ugen300-watchdog/blob/main/docs/data/ugen300_2026-12-28/busy.txt).
+
 ## Chip not working? Start here
 
 Nothing is installed:
@@ -54,7 +58,7 @@ The input is the first post of [that forum thread](https://community.hailo.ai/t/
 - It does not repair the chip, and it does not cover compiling models.
 - It often does not know the cause, and it can be wrong.
 
-**Status: alpha.** Both tools have run on one real device, my UGen300 on a Windows 10 notebook. Everything else was tested without a chip, or on text from forum threads. I do not own a Raspberry Pi. If you run it on real hardware, working or broken, please [send the report](https://github.com/a96020183/ugen300-watchdog/blob/main/CONTRIBUTING.md).
+**Status: alpha.** Both tools have run on one real device, my UGen300 on a Windows 10 notebook. Everything else was tested without a chip, or on text from forum threads. I do not own a Raspberry Pi. If you have one, or any other Hailo chip, working or broken, [one run would help a lot](https://github.com/a96020183/ugen300-watchdog/issues/5).
 
 ## A report for your question on the forum
 
@@ -80,7 +84,7 @@ From an error text alone: not often. I kept 36 forum threads unread until the ru
 
 On the computer itself it reads the versions instead of guessing them from a post. How much that helps has not been measured.
 
-The rules come from forum threads and issues with a known answer, and nearly every rule links them (133 rules, 240 forum threads). That it answers those threads proves little.
+The rules come from forum threads and issues with a known answer, and nearly every rule links them (133 rules, 242 forum threads). That it answers those threads proves little.
 
 How these numbers were made, with the thread ids and every single result, is in [docs/evidence.md](https://github.com/a96020183/ugen300-watchdog/blob/main/docs/evidence.md).
 

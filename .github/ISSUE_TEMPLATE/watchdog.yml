@@ -17,6 +17,6 @@ body:
     id: versions
     attributes:
       label: Hardware, system, HailoRT version, package version
-      placeholder: AI HAT+ 2, Raspberry Pi OS trixie, HailoRT 5.x, ugen300-watchdog 0.3.0
+      placeholder: AI HAT+ 2, Raspberry Pi OS trixie, HailoRT 5.x, ugen300-watchdog 0.3.1
     validations:
       required: true
